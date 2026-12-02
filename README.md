@@ -93,6 +93,10 @@ without a round-trip. `supported_ranges` is populated only by the DDS API on a f
 empty for such cache-served (quick-set) requests, on timeout, and always for the UDP API (which doesn't
 expose it).
 
+Some requests are refused without reaching any radar: `success` is `false` and `error_message` says why.
+
+- A `target_range` outside `SHORT_RANGE`..`HYPER_LONG_RANGE`, `UNKNOWN_RANGE` included.
+
 - Supported with `PROVIZIO_RADAR_API`: `dds`, `udp`.
 - Service Type: [provizio_radar_api_ros2/srv/SetRadarRange.srv](srv/SetRadarRange.srv).
 - Enable parameter (bool): `serve_set_radar_range`. Default: `true`.

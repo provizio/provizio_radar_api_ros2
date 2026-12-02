@@ -306,6 +306,16 @@ class Runner:
                     )
                     send_ack = False
 
+                case _:
+                    # Nothing the tests send on purpose. The node is meant to refuse any range outside the
+                    # RadarInfo constants itself, so one that arrives here got past it.
+                    print(
+                        f"synthetic_data_udp: set_radar_range - unexpected range received: {target_range}"
+                    )
+                    self.error_code = 1
+                    self.stop_event.set()
+                    break
+
             if send_ack:
                 send_packet(
                     RadarPacket.SET_MODE_ACK.value, address, target_range, error_code

@@ -542,11 +542,24 @@ def serve_set_radar_range(
                 )
                 return make_response(request, False, "Requested range is not supported")
 
-            case _:  # SET_RANGE_DROP (and any unexpected range): drop the request without a response
+            case v if v == SET_RANGE_DROP:
+                # Drop the request without a response
                 print(
                     f"synthetic_data_dds: Dropping the request without a response. current_range = {state['current_range']}"
                 )
                 raise provizio_dds.Service.IgnoreRequest()
+
+            case _:
+                # Nothing the tests send on purpose: the node is meant to refuse any range outside the
+                # RadarInfo constants itself, so one that arrives here got past it. Accept it, as a radar
+                # that doesn't validate its input would, so the test sees success where it expects a
+                # refusal and fails, rather than this looking like an ordinary dropped request.
+                print(
+                    f"synthetic_data_dds: Unexpected range received, accepting it: {target_range}"
+                )
+                response = make_response(request, True, "")
+                response.current_range(target_range)
+                return response
 
     service = provizio_dds.Service(
         participant,

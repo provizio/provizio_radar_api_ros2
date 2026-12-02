@@ -40,6 +40,7 @@
 #include "provizio_radar_api_ros2/parameters.h"
 #include "provizio_radar_api_ros2/provizio_dds_contained_types_ros2_conversion.h"
 #include "provizio_radar_api_ros2/provizio_dds_container.h"
+#include "provizio_radar_api_ros2/radar_range.h"
 
 namespace provizio
 {
@@ -609,6 +610,19 @@ namespace provizio
         }
         const auto &frame_id = !this->frame_id.empty() ? this->frame_id : request->header.frame_id;
         const auto &serial_number = request->serial_number;
+
+        // Validate before the quick-set below: UNKNOWN_RANGE is what the cache returns until the first
+        // radar_info arrives, so an unvalidated target_range of UNKNOWN_RANGE would match it and report
+        // success for a request the radar never saw. Anything else outside the range constants has no
+        // meaning to the radar either, so it is refused here rather than sent.
+        if (!is_settable_radar_range(request->target_range))
+        {
+            response->success = false;
+            response->actual_range = get_current_radar_range(frame_id, serial_number);
+            response->error_message = unsettable_radar_range_error_message(request->target_range);
+            RCLCPP_WARN(node.get_logger(), "Refusing a set_radar_range request: %s", response->error_message.c_str());
+            return;
+        }
 
         // Quick-set: if the radar already reports the requested range (via radar_info), skip the round-trip.
         if (get_current_radar_range(frame_id, serial_number) == request->target_range)

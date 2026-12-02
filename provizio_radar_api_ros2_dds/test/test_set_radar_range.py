@@ -38,6 +38,12 @@ SET_RANGE_OK_FAST = RadarInfo.SHORT_RANGE
 SET_RANGE_OK_SLOW = RadarInfo.LONG_RANGE
 SET_RANGE_FAIL = RadarInfo.ULTRA_LONG_RANGE
 SET_RANGE_DROP = RadarInfo.HYPER_LONG_RANGE
+# Not settable: UNKNOWN_RANGE (what the wrapper reports before it knows the radar's range) and one past
+# the last range constant
+INVALID_RANGES = [RadarInfo.UNKNOWN_RANGE, RadarInfo.HYPER_LONG_RANGE + 1]
+# A frame no radar publishes, so the wrapper can't know its range: the cache returns UNKNOWN_RANGE for
+# it deterministically, not only in the moments before the radar's range is first learned
+UNSEEN_FRAME_ID = "test_set_radar_range_unseen_frame"
 # Ranges the synthetic radar reports as supported in its set_radar_range response
 EXPECTED_SUPPORTED_RANGES = [
     RadarInfo.SHORT_RANGE,
@@ -126,7 +132,8 @@ class TestNode(test_framework.Node):
                 report("Service available, starting tests...")
                 try:
                     if (
-                        self.test_same_range()
+                        self.test_invalid_ranges()
+                        and self.test_same_range()
                         and self.test_same_range()  # Yep, the test is done twice to make sure the quick-set logic is applied
                         and self.test_ok_slow()
                         and self.test_ok_fast()
@@ -142,6 +149,38 @@ class TestNode(test_framework.Node):
             else:
                 if i == WAIT_FOR_SERVICE_RETRIES - 1:
                     self.fail_with_message("Timeout waiting for the service")
+
+    def test_invalid_ranges(self):
+        # A target_range of UNKNOWN_RANGE must be refused rather than matched against a cache that doesn't
+        # know the radar's range yet and reported as set. Addressed to UNSEEN_FRAME_ID so the cache is
+        # certain to be in that state, at least in the run without a frame_id filter (with one, the node
+        # uses its own frame_id instead).
+        for target_range in INVALID_RANGES:
+            self.requesting(f"Setting invalid range {target_range}...")
+
+            request = SetRadarRange.Request()
+            request.header.frame_id = UNSEEN_FRAME_ID
+            request.target_range = target_range
+
+            response = result_with_timeout(self.client.call_async(request))
+            self.got_response()
+
+            # Refused without a round-trip, so actual_range is whatever the wrapper knows so far
+            if not self.check_value(
+                "response.actual_range",
+                response.actual_range,
+                [RadarInfo.UNKNOWN_RANGE, SET_RADAR_RANGE_START_RANGE],
+                multiple_options=True,
+            ):
+                return False
+            if not self.check_value("response.success", response.success, False):
+                return False
+            if not response.error_message:
+                self.fail_with_message("Expected a non-empty error_message on failure")
+                return False
+
+        self.successful_messages += 1
+        return True
 
     def test_same_range(self):
         self.requesting("Setting same range...")

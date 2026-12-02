@@ -40,6 +40,7 @@
 #include "provizio_radar_api_ros2/constants.h"
 #include "provizio_radar_api_ros2/constants_udp.h"
 #include "provizio_radar_api_ros2/parameters.h"
+#include "provizio_radar_api_ros2/radar_range.h"
 
 namespace provizio
 {
@@ -509,6 +510,19 @@ namespace provizio
             response->actual_range = provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
             response->error_message =
                 "Unrecognised frame_id \"" + the_frame_id + "\", expected one of the provizio_radar_* names";
+            RCLCPP_WARN(node.get_logger(), "Refusing a set_radar_range request: %s", response->error_message.c_str());
+            return;
+        }
+
+        // Validate before the quick-set below: UNKNOWN_RANGE is what the cache returns until the first point
+        // cloud arrives, so an unvalidated target_range of UNKNOWN_RANGE would match it and report success
+        // for a request the radar never saw. Anything else outside the range constants would otherwise be
+        // mapped to provizio_radar_range_unknown by ros2_range_to_udp_api_radar_range() and sent on.
+        if (!is_settable_radar_range(request->target_range))
+        {
+            response->success = false;
+            response->actual_range = get_current_radar_range(position_id);
+            response->error_message = unsettable_radar_range_error_message(request->target_range);
             RCLCPP_WARN(node.get_logger(), "Refusing a set_radar_range request: %s", response->error_message.c_str());
             return;
         }
