@@ -41,6 +41,14 @@ source install/setup.bash
 source test_env/bin/activate
 set -u
 
+# This script's own processes - the watchdog is a subshell of it - match the patterns below too, as its
+# path contains "provizio_radar". Killing or attaching to those would take the watchdog down mid-dump.
+# Nodes can't be reached through a process group instead: the test harness starts each one in a session
+# of its own.
+is_this_script() {
+    [ "$1" = "$$" ] || [ "$1" = "${BASHPID}" ] || [ "$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)" = "$(tr '\0' ' ' < "/proc/$$/cmdline")" ]
+}
+
 dump_stacks() {
     echo "==============================================================================="
     echo "The test suite has not finished within ${TEST_WATCHDOG_SEC} sec, so it is wedged."
@@ -54,7 +62,7 @@ dump_stacks() {
     ls -la /dev/shm 2>/dev/null | head -40 || true
 
     for pid in $(pgrep -f "test_all\.py|test_[a-z_0-9]*\.py|synthetic_data|provizio_radar|lifecycle set" 2>/dev/null || true); do
-        [ "${pid}" = "$$" ] && continue
+        is_this_script "${pid}" && continue
         [ -d "/proc/${pid}" ] || continue
         echo "===== pid ${pid}: $(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null | cut -c1-140) ====="
 
@@ -78,7 +86,9 @@ tests=$!
     if kill -0 "${tests}" 2>/dev/null; then
         dump_stacks
         kill -9 "${tests}" 2>/dev/null || true
-        pkill -9 -f "provizio_radar|synthetic_data" 2>/dev/null || true
+        for pid in $(pgrep -f "provizio_radar|synthetic_data" 2>/dev/null || true); do
+            is_this_script "${pid}" || kill -9 "${pid}" 2>/dev/null || true
+        done
     fi
 ) &
 watchdog=$!
