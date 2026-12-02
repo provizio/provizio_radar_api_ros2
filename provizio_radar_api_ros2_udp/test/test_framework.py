@@ -436,9 +436,21 @@ def _do_run(
                 driver_process.wait()
 
     # Report the results
-    if test_node.success == failure_expected:
+    # None (no verdict: a timeout, or the synthetic radar ending the run) counts as not succeeded
+    if bool(test_node.success) == failure_expected:
         print(
             f"{test_name}: Failure with frame_id_filter={frame_id_filter}. {test_node.total_messages} messages received.\n"
+        )
+        return 1
+    # The synthetic radar ends the run with an error when it receives something it never should have. The
+    # test node can have reached its verdict first, so that verdict alone doesn't cover it.
+    if (
+        not failure_expected
+        and synthetic_data is not None
+        and synthetic_data.error_code not in (None, 0)
+    ):
+        print(
+            f"{test_name}: Failure with frame_id_filter={frame_id_filter}. The synthetic radar reported error {synthetic_data.error_code}.\n"
         )
         return 1
 
