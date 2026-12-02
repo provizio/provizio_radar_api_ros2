@@ -453,9 +453,12 @@ def _do_run(
                     pass
                 process.wait()
 
-    # Report the results. A run that timed out never reached a verdict (success is still None): it
-    # received too little to check. That passes only a run that expects to receive nothing.
-    if bool(test_node.success) == failure_expected:
+    # Report the results. A run that expects messages passes only with an explicit success. One that
+    # expects nothing (failure_expected) passes only with no verdict at all: success stays None when no
+    # message ever arrived to be checked. An explicit failure fails either way - in a run expecting
+    # nothing it means messages arrived, and failed their checks, which is the leak the run looks for.
+    passed = (test_node.success is None) if failure_expected else (test_node.success is True)
+    if not passed:
         print(
             f"{test_name}: Failure with frame_id_filter={frame_id_filter}. {test_node.total_messages} messages received.\n"
         )
