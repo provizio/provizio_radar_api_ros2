@@ -82,7 +82,10 @@ build_with_base_repo() {
         # Throttling is not a transient fault. The window is hours long, so retrying only adds load;
         # say what actually needs fixing instead. Worth distinguishing even though a fallback follows,
         # because being rate limited on the primary is itself the thing worth knowing.
-        if grep -qiE "toomanyrequests|too many requests|429|pull rate limit|rate limit exceeded" "${BUILD_LOG}"; then
+        # No bare "429": buildkit's plain progress prints timings like "#12 4.429" and the log is full of
+        # digests, so it would take nearly any failed build for throttling and send it through a
+        # pointless fallback and second full build under the wrong diagnosis.
+        if grep -qiE "toomanyrequests|too many requests|status code 429|429 Too Many Requests|pull rate limit|rate limit exceeded" "${BUILD_LOG}"; then
             echo "${base_repo}: the registry is rate limiting this runner. Anonymous pulls are counted"
             echo "per source IP, which on a hosted runner is shared with everyone else, and the limit"
             echo "is applied over hours - so this will not clear by trying again."

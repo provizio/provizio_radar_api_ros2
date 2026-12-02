@@ -52,7 +52,8 @@ if [[ "${TEST_ENVIRONMENT}" != "" ]]; then
     # test run. Without them a hang is just a job that dies at the runner's own timeout with nothing
     # in the log to explain it, which is exactly how one previously went uninvestigated.
     apt install -y --no-install-recommends gdb
-    python3 -m pip install py-spy
+    # Pinned: it runs inside every test container, so a new release mustn't arrive unreviewed
+    python3 -m pip install py-spy==0.4.4
 
     # provizio_dds
     apt install -y --no-install-recommends curl

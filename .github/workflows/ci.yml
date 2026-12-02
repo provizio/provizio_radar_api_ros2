@@ -26,8 +26,14 @@ jobs:
       fail-fast: false
       matrix:
         # Ubuntu 20.04 is the oldest supported host (provizio_dds dropped 18.04 in 2.0.5); every job
-        # still builds and tests inside a ros:<distro> container
-        runner: [ubuntu-latest, jetson-20.04]
+        # still builds and tests inside a ros:<distro> container.
+        # The repository is public, so a pull_request run from a fork executes the fork's own test.sh.
+        # On a GitHub-hosted runner that is thrown away with the VM; on the self-hosted Jetson it would
+        # run with Docker access, i.e. root, on a machine that later trusted runs reuse. So any PR whose
+        # head isn't this repository gets the GitHub-hosted half of the matrix only. Compared by name
+        # rather than by head.repo.fork, which is null - and so would let a run through - once the fork
+        # has been deleted.
+        runner: ${{fromJSON(github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["ubuntu-latest", "jetson-20.04"]')}}
         ros: [humble, iron, jazzy, kilted, lyrical]
         ros_rmw: [rmw_fastrtps_cpp, rmw_cyclonedds_cpp]
         cc: [gcc, clang]
@@ -49,8 +55,19 @@ jobs:
       GHCR_TOKEN: ${{secrets.GITHUB_TOKEN}}
     steps:
       - uses: actions/checkout@v4
+      - name: Keep Docker credentials in the job's own directory
+        # Not the runner user's ~/.docker, which on the self-hosted runner outlives the job and may be
+        # shared by several runner instances: the GHCR token would sit there for whatever runs next, and
+        # one job logging out would log out another mid-pull. RUNNER_TEMP is per job and emptied after it.
+        # Per-user CLI plugins (buildx, if installed that way) live there too, so they are linked across.
+        run: |
+          mkdir -p "${RUNNER_TEMP}/docker-config"
+          if [ -d "${HOME}/.docker/cli-plugins" ]; then ln -s "${HOME}/.docker/cli-plugins" "${RUNNER_TEMP}/docker-config/cli-plugins"; fi
+          echo "DOCKER_CONFIG=${RUNNER_TEMP}/docker-config" >> "${GITHUB_ENV}"
       - name: Log in to GHCR
-        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+        # Not fatal: if GHCR or the token is the problem, test.sh's Docker Hub fallback is what should
+        # handle it, and a failed step here would end the job before it got the chance
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin || echo "::warning::GHCR login failed, the base image may come from the Docker Hub fallback"
       - run: .github/workflows/test.sh ${{matrix.ros}} ${{matrix.cc}} ${{matrix.api}} ${{matrix.build_type}} ${{matrix.ros_rmw}} ${STATIC_ANALYSIS}
       - name: Docker Cleanup
         if: always()
