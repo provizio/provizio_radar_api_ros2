@@ -582,21 +582,18 @@ namespace provizio
         const auto get_current_radar_range = [this](const std::string &frame_id, const std::string &serial_number) {
             std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
 
-            std::int8_t range = provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
-            if (!serial_number.empty() && current_radar_ranges_by_serial_number.find(serial_number, range))
-            {
-                // The range for this specific radar by serial_number is known
-                return range;
-            }
-
-            return current_radar_ranges_by_frame_id.get(frame_id);
+            // A serial_number names the radar outright, so only that radar's own reports speak for it. The
+            // range last reported under frame_id may be another radar's, so it's no fallback: an unseen
+            // serial_number's range is unknown.
+            return !serial_number.empty() ? current_radar_ranges_by_serial_number.get(serial_number)
+                                          : current_radar_ranges_by_frame_id.get(frame_id);
         };
 
         if (!this->frame_id.empty() && !request->header.frame_id.empty() && request->header.frame_id != this->frame_id)
         {
             RCLCPP_WARN(node.get_logger(),
                         "The node's frame_id %s doesn't match the request's (%s)! Assuming the node's one correct",
-                        frame_id.c_str(), request->header.frame_id.c_str());
+                        this->frame_id.c_str(), request->header.frame_id.c_str());
         }
         const auto &frame_id = !this->frame_id.empty() ? this->frame_id : request->header.frame_id;
         const auto &serial_number = request->serial_number;
@@ -619,12 +616,10 @@ namespace provizio
         // after a previous request the cache can still hold the range from before it.
         const auto target_range_is_current = [&]() {
             std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
-            std::int8_t range = provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
-            if (!serial_number.empty() && current_radar_ranges_by_serial_number.find(serial_number, range))
-            {
-                return current_radar_ranges_by_serial_number.is_current(serial_number, request->target_range);
-            }
-            return current_radar_ranges_by_frame_id.is_current(frame_id, request->target_range);
+            // As in get_current_radar_range: a serial_number is answered from that radar's reports only
+            return !serial_number.empty()
+                       ? current_radar_ranges_by_serial_number.is_current(serial_number, request->target_range)
+                       : current_radar_ranges_by_frame_id.is_current(frame_id, request->target_range);
         };
         if (target_range_is_current())
         {
