@@ -510,6 +510,21 @@ namespace provizio
             return;
         }
 
+        if (position_id == provizio_radar_position_any && !request->serial_number.empty())
+        {
+            // The caller named one radar, by serial_number, and no frame_id. This API can't address a radar
+            // by serial_number, and with no frame_id what's left is provizio_radar_position_any: every radar
+            // would change range when the caller asked for exactly one to. Refused, as for an unrecognised
+            // frame_id above, rather than widened. An empty frame_id with no serial_number does still go to
+            // every radar, as that is what such a request asks for.
+            response->success = false;
+            response->actual_range = provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
+            response->error_message = "Setting the range by serial_number alone isn't supported by the UDP API, "
+                                      "specify the radar by header.frame_id";
+            RCLCPP_WARN(node.get_logger(), "Refusing a set_radar_range request: %s", response->error_message.c_str());
+            return;
+        }
+
         // Validate before the quick-set below: UNKNOWN_RANGE is what the cache returns until the first point
         // cloud arrives, so an unvalidated target_range of UNKNOWN_RANGE would match it and report success
         // for a request the radar never saw. Anything else outside the range constants would otherwise be

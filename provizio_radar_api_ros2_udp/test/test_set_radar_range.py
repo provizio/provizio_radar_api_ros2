@@ -137,6 +137,7 @@ class TestNode(test_framework.Node):
                 try:
                     if (
                         self.test_invalid_ranges()
+                        and self.test_serial_number_only()
                         and self.test_same_range()
                         and self.test_same_range()  # Yep, the test is done twice to make sure the quick-set logic is applied
                         and self.test_ok_slow()
@@ -183,6 +184,33 @@ class TestNode(test_framework.Node):
             if not response.error_message:
                 self.fail_with_message("Expected a non-empty error_message on failure")
                 return False
+
+        self.successful_messages += 1
+        return True
+
+    def test_serial_number_only(self):
+        # The UDP API can't address a radar by serial_number. Without a frame_id, the only address left is
+        # "any radar", so the node must refuse rather than change the range of every radar when the caller
+        # asked for one. If it did send it, the synthetic radar would see an unexpected radar_position_id
+        # and end the run. With a frame_id filter the node has a radar to address, its own, and goes ahead.
+        self.requesting("Setting the range by serial_number alone...")
+
+        request = SetRadarRange.Request()
+        request.header.frame_id = ""
+        request.serial_number = "test_set_radar_range_serial_number"
+        request.target_range = SET_RADAR_RANGE_START_RANGE
+
+        response = result_with_timeout(self.client.call_async(request))
+        self.got_response()
+
+        if response.success:
+            # The node addressed its own frame_id's radar, which is already at the requested range
+            if not self.check_response(response, request.target_range, expected_success=True):
+                return False
+        elif not self.check_response(
+            response, RadarInfo.UNKNOWN_RANGE, expected_success=False
+        ):
+            return False
 
         self.successful_messages += 1
         return True

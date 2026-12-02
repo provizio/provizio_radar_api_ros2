@@ -97,6 +97,9 @@ expose it).
 Some requests are refused without reaching any radar: `success` is `false` and `error_message` says why.
 
 - A `target_range` outside `SHORT_RANGE`..`HYPER_LONG_RANGE`, `UNKNOWN_RANGE` included.
+- UDP API only: a `header.frame_id` that isn't one of the `provizio_radar_*` names, and a request that
+  names a radar by `serial_number` alone. The UDP API can't address a radar by serial number, so without a
+  `header.frame_id` (or the node's `frame_id` parameter) the request would go to every radar.
 
 - Supported with `PROVIZIO_RADAR_API`: `dds`, `udp`.
 - Service Type: [provizio_radar_api_ros2/srv/SetRadarRange.srv](srv/SetRadarRange.srv).
