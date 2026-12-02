@@ -52,6 +52,8 @@ class TestNode(test_framework.Node):
 
         self.check_age(msg.header, MAX_MESSAGE_AGE)
 
+        # One of the synthetic points has a NaN ground_relative_radial_velocity, so the cloud isn't dense
+        self.check_value("is_dense", msg.is_dense, False)
         points = test_framework.read_points_list(msg)
         self.check_value(
             "points",

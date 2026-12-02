@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -230,6 +231,13 @@ namespace provizio
         }
     }
 
+    bool radar_point_is_finite(const provizio_radar_point &point)
+    {
+        return std::isfinite(point.x_meters) && std::isfinite(point.y_meters) && std::isfinite(point.z_meters) &&
+               std::isfinite(point.radar_relative_radial_velocity_m_s) && std::isfinite(point.signal_to_noise_ratio) &&
+               std::isfinite(point.ground_relative_radial_velocity_m_s);
+    }
+
     sensor_msgs::msg::PointCloud2 to_ros2_radar_entities(const std_msgs::msg::Header &header,
                                                          const provizio_radar_entities_frame &entities_frame)
     {
@@ -274,6 +282,9 @@ namespace provizio
                                                     static_cast<std::uint16_t>(PROVIZIO__MAX_RADAR_ENTITIES_PER_FRAME));
         result.width = num_entities;
         result.data.resize(static_cast<std::size_t>(result.point_step) * num_entities);
+        // is_dense promises consumers that every value is finite. A radar can send NaN for a field it doesn't
+        // provide (ground_relative_radial_velocity, say), so it's earned per frame rather than assumed.
+        bool all_entities_finite = true;
         for (std::uint16_t i = 0; i < num_entities; ++i)
         {
             const provizio_radar_entity &source = entities_frame.radar_entities[i];
@@ -291,10 +302,16 @@ namespace provizio
             entity.size = {source.size.x_meters, source.size.y_meters, source.size.z_meters};
             entity.entity_confidence = source.entity_confidence;
             entity.entity_class_confidence = source.entity_class_confidence;
+            const auto finite = [](const float value) { return std::isfinite(value); };
+            all_entities_finite = all_entities_finite && finite(entity.x) && finite(entity.y) && finite(entity.z) &&
+                                  finite(entity.radar_relative_radial_velocity) &&
+                                  finite(entity.ground_relative_radial_velocity) &&
+                                  std::all_of(entity.orientation.begin(), entity.orientation.end(), finite) &&
+                                  std::all_of(entity.size.begin(), entity.size.end(), finite);
             std::memcpy(result.data.data() + static_cast<std::size_t>(i) * result.point_step, &entity, sizeof(entity));
         }
         result.row_step = static_cast<decltype(result.row_step)>(result.data.size());
-        result.is_dense = true;
+        result.is_dense = all_entities_finite;
 
         return result;
     }

@@ -52,6 +52,8 @@ class TestNode(test_framework.Node):
             return
 
         self.check_age(msg.header, MAX_MESSAGE_AGE)
+        # Every synthetic entity value is finite, so the cloud is dense
+        self.check_value("is_dense", msg.is_dense, True)
 
         entities = test_framework.read_points_list(msg, tuple_name="Entity")
         self.check_value(

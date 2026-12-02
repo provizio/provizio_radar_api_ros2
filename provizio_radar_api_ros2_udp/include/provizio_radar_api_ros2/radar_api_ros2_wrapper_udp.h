@@ -108,6 +108,7 @@ namespace provizio
     provizio_radar_position radar_frame_id_to_position_id(const std::string &frame_id);
     std::int8_t udp_api_radar_range_to_ros2_range(provizio_radar_range udp_api_radar_range);
     provizio_radar_range ros2_range_to_udp_api_radar_range(std::int8_t ros2_radar_range);
+    bool radar_point_is_finite(const provizio_radar_point &point);
     sensor_msgs::msg::PointCloud2 to_ros2_radar_entities(const std_msgs::msg::Header &header,
                                                          const provizio_radar_entities_frame &entities_frame);
 
@@ -383,12 +384,20 @@ namespace provizio
                 offsetof(provizio_radar_point, ground_relative_radial_velocity_m_s);
             ros_point_cloud.is_bigendian = is_host_big_endian;
             ros_point_cloud.point_step = sizeof(provizio_radar_point);
+            // is_dense promises consumers that every value is finite, which lets them skip their own checks.
+            // ground_relative_radial_velocity is NaN wherever the radar can't estimate it, so it's earned
+            // per cloud rather than assumed.
+            bool all_points_finite = true;
             if (self.snr_threshold <= 0.0F)
             {
                 // Output all points
                 ros_point_cloud.width = point_cloud->num_points_received;
                 ros_point_cloud.data.resize(ros_point_cloud.point_step * point_cloud->num_points_received);
                 std::memcpy(ros_point_cloud.data.data(), point_cloud->radar_points, ros_point_cloud.data.size());
+                for (std::size_t i = 0; i < point_cloud->num_points_received && all_points_finite; ++i)
+                {
+                    all_points_finite = radar_point_is_finite(point_cloud->radar_points[i]);
+                }
             }
             else
             {
@@ -399,6 +408,7 @@ namespace provizio
                 {
                     if (point_cloud->radar_points[i].signal_to_noise_ratio >= self.snr_threshold)
                     {
+                        all_points_finite = all_points_finite && radar_point_is_finite(point_cloud->radar_points[i]);
                         ++ros_point_cloud.width;
                         ros_point_cloud.data.resize(ros_point_cloud.data.size() + ros_point_cloud.point_step);
                         std::memcpy(ros_point_cloud.data.data() + ros_point_cloud.data.size() -
@@ -408,7 +418,7 @@ namespace provizio
                 }
             }
             ros_point_cloud.row_step = static_cast<decltype(ros_point_cloud.row_step)>(ros_point_cloud.data.size());
-            ros_point_cloud.is_dense = true;
+            ros_point_cloud.is_dense = all_points_finite;
 
             // Good to publish now
             ros2_radar_pc_publisher->publish(std::move(ros_point_cloud));
