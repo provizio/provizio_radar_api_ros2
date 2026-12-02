@@ -124,6 +124,12 @@ Entities (objects) detection based on radar data.
 - Message Type: [sensor_msgs/msg/PointCloud2](https://docs.ros2.org/latest/api/sensor_msgs/msg/PointCloud2.html). [Additional details](https://github.com/provizio/provizio_dds_idls/blob/develop/TOPICS.md#entities-fields).
 - Enable parameter (bool): `publish_entities_radar`. Default: `true`.
 - ROS 2 topic name parameter (string): `entities_radar_topic`. Default: `/provizio/entities/radar`.
+- Placeholder values: radars whose entity tracking doesn't provide every field yet can send fixed values in
+  place of the missing ones, and the node publishes them as received. So you can meet, on every entity, an
+  identity `orientation`, a zero `size`, an `entity_class` of 0 (unknown), an `entity_class_confidence` of 0,
+  or a NaN `ground_relative_radial_velocity`. Such a radar's `radar_relative_radial_velocity` can also carry
+  the entity's forward (+X) velocity, over the ground where the radar can tell, rather than a radial one.
+  Treat such values as not provided, and see the radar's own documentation for what it fills in.
 
 ### Camera-based entities
 
