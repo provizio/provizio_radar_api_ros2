@@ -26,7 +26,6 @@
 #include <optional>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 #include "provizio/radar_api/core.h"
@@ -100,7 +99,7 @@ namespace provizio
         std::atomic<bool> stop_receiving{false};
         std::unique_ptr<std::thread> receive_thread;
         std::mutex current_radar_ranges_mutex;
-        std::unordered_map<std::uint16_t, std::int8_t> current_radar_ranges_by_frame_id;
+        radar_range_cache<std::uint16_t> current_radar_ranges_by_frame_id;
     };
 
     void make_sure_sockets_initialized();
@@ -420,7 +419,7 @@ namespace provizio
             udp_api_radar_range_to_ros2_range(static_cast<provizio_radar_range>(point_cloud->radar_range));
         {
             std::lock_guard<std::mutex> lock{self.current_radar_ranges_mutex};
-            self.current_radar_ranges_by_frame_id[point_cloud->radar_position_id] = ros2_range;
+            self.current_radar_ranges_by_frame_id.observe(point_cloud->radar_position_id, ros2_range);
         }
 
         auto ros2_radar_info_publisher = self.ros2_radar_info_publisher; // Kept alive for the duration of this callback
@@ -479,10 +478,7 @@ namespace provizio
 
         const auto get_current_radar_range = [this](const std::uint16_t position_id) {
             std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
-            const auto it = current_radar_ranges_by_frame_id.find(position_id);
-            return it != current_radar_ranges_by_frame_id.end()
-                       ? it->second
-                       : static_cast<std::int8_t>(provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE);
+            return current_radar_ranges_by_frame_id.get(position_id);
         };
 
         if (!frame_id.empty() && !request->header.frame_id.empty() && request->header.frame_id != frame_id)
@@ -528,8 +524,13 @@ namespace provizio
         }
 
         // Quick-set: if the radar already reports the requested range (via received point clouds), skip the
-        // round-trip.
-        if (get_current_radar_range(position_id) == request->target_range)
+        // round-trip. Only on a report radar_range_cache vouches for as current, not merely the last one
+        // received: right after a previous request the cache can still hold the range from before it.
+        const auto target_range_is_current = [&]() {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            return current_radar_ranges_by_frame_id.is_current(position_id, request->target_range);
+        };
+        if (target_range_is_current())
         {
             response->actual_range = request->target_range;
             response->success = true;
@@ -556,6 +557,14 @@ namespace provizio
         const std::int32_t status = provizio_set_radar_range(
             position_id, ros2_range_to_udp_api_radar_range(request->target_range), *set_range_udp_port,
             set_range_ip_address.empty() ? nullptr : set_range_ip_address.c_str(), &actual_udp_range);
+
+        // Whatever the outcome, the request may have reached radars - every one of them, for
+        // provizio_radar_position_any - so point clouds received before now no longer vouch for the
+        // quick-set. See radar_range_cache.
+        {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            current_radar_ranges_by_frame_id.invalidate();
+        }
 
         // supported_ranges stays empty: the UDP API doesn't expose it.
         if (status == 0)

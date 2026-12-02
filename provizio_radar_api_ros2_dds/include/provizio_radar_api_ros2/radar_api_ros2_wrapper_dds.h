@@ -21,7 +21,6 @@
 #include <functional>
 #include <mutex>
 #include <string>
-#include <unordered_map>
 
 #include <nav_msgs/msg/odometry.hpp>
 #include <provizio_radar_api_ros2/msg/radar_info.hpp>
@@ -162,8 +161,8 @@ namespace provizio
         std::mutex dds_set_radar_range_client_mutex;
 
         std::mutex current_radar_ranges_mutex;
-        std::unordered_map<std::string, std::int8_t> current_radar_ranges_by_frame_id;
-        std::unordered_map<std::string, std::int8_t> current_radar_ranges_by_serial_number;
+        radar_range_cache<std::string> current_radar_ranges_by_frame_id;
+        radar_range_cache<std::string> current_radar_ranges_by_serial_number;
     };
 
     template <typename node_t> bool radar_api_ros2_wrapper_dds<node_t>::activate()
@@ -560,10 +559,10 @@ namespace provizio
 
         {
             std::lock_guard<std::mutex> lock{self.current_radar_ranges_mutex};
-            self.current_radar_ranges_by_frame_id[message.header.frame_id] = message.current_range;
+            self.current_radar_ranges_by_frame_id.observe(message.header.frame_id, message.current_range);
             if (!message.serial_number.empty())
             {
-                self.current_radar_ranges_by_serial_number[message.serial_number] = message.current_range;
+                self.current_radar_ranges_by_serial_number.observe(message.serial_number, message.current_range);
             }
         }
 
@@ -583,23 +582,14 @@ namespace provizio
         const auto get_current_radar_range = [this](const std::string &frame_id, const std::string &serial_number) {
             std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
 
-            if (!serial_number.empty())
+            std::int8_t range = provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
+            if (!serial_number.empty() && current_radar_ranges_by_serial_number.find(serial_number, range))
             {
-                auto it = current_radar_ranges_by_serial_number.find(serial_number);
-                if (it != current_radar_ranges_by_serial_number.end())
-                {
-                    // The range for this specific radar by serial_number is known
-                    return it->second;
-                }
+                // The range for this specific radar by serial_number is known
+                return range;
             }
 
-            auto it = current_radar_ranges_by_frame_id.find(frame_id);
-            if (it == current_radar_ranges_by_frame_id.end())
-            {
-                return static_cast<std::int8_t>(provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE);
-            }
-
-            return it->second;
+            return current_radar_ranges_by_frame_id.get(frame_id);
         };
 
         if (!this->frame_id.empty() && !request->header.frame_id.empty() && request->header.frame_id != this->frame_id)
@@ -625,7 +615,18 @@ namespace provizio
         }
 
         // Quick-set: if the radar already reports the requested range (via radar_info), skip the round-trip.
-        if (get_current_radar_range(frame_id, serial_number) == request->target_range)
+        // Only on a report radar_range_cache vouches for as current, not merely the last one received: right
+        // after a previous request the cache can still hold the range from before it.
+        const auto target_range_is_current = [&]() {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            std::int8_t range = provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
+            if (!serial_number.empty() && current_radar_ranges_by_serial_number.find(serial_number, range))
+            {
+                return current_radar_ranges_by_serial_number.is_current(serial_number, request->target_range);
+            }
+            return current_radar_ranges_by_frame_id.is_current(frame_id, request->target_range);
+        };
+        if (target_range_is_current())
         {
             response->actual_range = request->target_range;
             response->success = true;
@@ -677,9 +678,26 @@ namespace provizio
             return;
         }
 
+        // Whatever the outcome, the request may have reached radars - a timed-out one may still be acted on
+        // later - so radar_info received before now no longer vouches for the quick-set. See
+        // radar_range_cache.
+        {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            current_radar_ranges_by_frame_id.invalidate();
+            current_radar_ranges_by_serial_number.invalidate();
+        }
+
         if (status == provizio::contained_set_radar_range_status::ok)
         {
             *response = to_ros2_set_radar_range_response(std::move(contained_response));
+            if (response->success && response->actual_range != request->target_range)
+            {
+                // The srv contract is that success means the radar reached target_range. A radar that
+                // claims success while reporting another range hasn't done what was asked; the UDP API
+                // reports that as a failure too, so the two agree.
+                response->success = false;
+                response->error_message = "The radar reported success, but with a range other than the requested one";
+            }
             if (!response->success && response->error_message.empty())
             {
                 // The radar reported a failure without a reason; keep the srv contract's error_message populated

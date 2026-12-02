@@ -89,7 +89,8 @@ radar (the underlying DDS API uses a `provizio_dds` request/response `service_cl
 sends the request and waits for the radar's acknowledgement and completion response), so the response
 reflects the radar's actual outcome: `success`, the resulting `actual_range`, and an `error_message` on
 failure. Requests for a range the radar is already using are served immediately from the latest radar info
-without a round-trip. `supported_ranges` is populated only by the DDS API on a full round-trip - it is
+without a round-trip, except in the second or so after a previous request, while the radar info catches up
+with it. `supported_ranges` is populated only by the DDS API on a full round-trip - it is
 empty for such cache-served (quick-set) requests, on timeout, and always for the UDP API (which doesn't
 expose it).
 

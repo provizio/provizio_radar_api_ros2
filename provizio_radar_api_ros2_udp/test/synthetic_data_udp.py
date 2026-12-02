@@ -45,6 +45,12 @@ SET_RANGE_OK_SLOW = 2  # long_range
 SET_RANGE_FAIL = 3  # ultra_long_range
 SET_RANGE_DROP = 4  # hyper_long_range
 SET_RANGE_SLOW_TIME = 15.0
+# After a slow range change completes, point clouds keep carrying the previous range for this long, as a
+# real radar's do while frames captured before the change are still coming out. It is what makes a node
+# that trusts point clouds over the radar's own response report success for a range the radar has left.
+# Long enough to outlast the response's trip back through the node, so the node always sees the stale
+# report when it handles the next request; shorter than the node's 1 s settle_time, which it must outlast.
+SET_RANGE_STALE_REPORT_TIME = 0.8
 SET_RANGE_ERROR_NOT_SUPPORTED = 95  # PROVIZIO_E_NOT_SUPPORTED (EOPNOTSUPP)
 
 
@@ -73,6 +79,8 @@ class Runner:
         self.publish_period = publish_period
         self.radar_pc = radar_pc
         self.radar_range = SET_RADAR_RANGE_START_RANGE
+        # (range, until): the range point clouds report instead of radar_range until time.time() >= until
+        self.stale_report = None
         self.error_code = None
         self.threads = []
 
@@ -87,6 +95,12 @@ class Runner:
 
         for it in self.threads:
             it.start()
+
+    def reported_range(self):
+        stale_report = self.stale_report
+        if stale_report is not None and time.time() < stale_report[1]:
+            return stale_report[0]
+        return self.radar_range
 
     def wait(self):
         for it in self.threads:
@@ -141,7 +155,7 @@ class Runner:
                     self.args.radar_position_id,
                     total_points,
                     len(chunk),
-                    self.radar_range,
+                    self.reported_range(),
                 )
                 packet.extend(header)
                 packet.extend(points)
@@ -177,7 +191,7 @@ class Runner:
                     self.args.radar_position_id,
                     num_entities,  # total_entities_in_frame
                     num_entities,  # num_entities_in_packet
-                    self.radar_range,
+                    self.reported_range(),
                 )
             )
             for entity in RADAR_ENTITIES:
@@ -225,6 +239,10 @@ class Runner:
                 completion_address, completion_range, completion_time = completion
                 if now >= completion_time:
                     # The slow range change completes now: apply it and send the completion response
+                    self.stale_report = (
+                        self.radar_range,
+                        now + SET_RANGE_STALE_REPORT_TIME,
+                    )
                     self.radar_range = completion_range
                     print(
                         f"synthetic_data_udp: Setting the radar range (slow) done = {completion_range}"

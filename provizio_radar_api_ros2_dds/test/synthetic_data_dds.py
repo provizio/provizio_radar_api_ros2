@@ -250,6 +250,12 @@ SET_RANGE_OK_SLOW = LONG_RANGE
 SET_RANGE_FAIL = ULTRA_LONG_RANGE
 SET_RANGE_DROP = HYPER_LONG_RANGE
 SET_RANGE_SLOW_TIME = 15.0
+# After a slow range change completes, radar_info keeps reporting the previous range for this long: the
+# response is the radar's word on the change, radar_info only catches up with it. It is what makes a node
+# that trusts radar_info over the response report success for a range the radar has left.
+# Long enough to outlast the response's trip back through the node, so the node always sees the stale
+# report when it handles the next request; shorter than the node's 1 s settle_time, which it must outlast.
+SET_RANGE_STALE_REPORT_TIME = 0.8
 SET_RANGE_SUPPORTED_RANGES = [
     SHORT_RANGE,
     MEDIUM_RANGE,
@@ -488,7 +494,15 @@ def serve_set_radar_range(
 ):
     # The radar's current range, shared between the request/response Service handler and the radar_info
     # publisher. The ROS 2 wrapper's quick-set short-circuit reads the current range from radar_info.
-    state = {"current_range": SET_RADAR_RANGE_START_RANGE}
+    # stale_report: (range, until), the range radar_info reports instead of current_range until
+    # time.time() >= until
+    state = {"current_range": SET_RADAR_RANGE_START_RANGE, "stale_report": None}
+
+    def reported_range():
+        stale_report = state["stale_report"]
+        if stale_report is not None and time.time() < stale_report[1]:
+            return stale_report[0]
+        return state["current_range"]
 
     radar_info_publisher = provizio_dds.Publisher(
         participant, info_topic_name, provizio_dds.radar_infoPubSubType
@@ -498,7 +512,7 @@ def serve_set_radar_range(
         radar_info = provizio_dds.radar_info()
         radar_info.header(make_header(frame_id))
         radar_info.serial_number(RADAR_INFO_SERIAL_NUMBER)
-        radar_info.current_range(state["current_range"])
+        radar_info.current_range(reported_range())
         radar_info.supported_ranges(make_range_vector(SET_RANGE_SUPPORTED_RANGES))
         return radar_info_publisher.publish(radar_info)
 
@@ -529,6 +543,10 @@ def serve_set_radar_range(
                     f"synthetic_data_dds: Setting the radar range (slow) = {target_range}..."
                 )
                 await asyncio.sleep(SET_RANGE_SLOW_TIME)
+                state["stale_report"] = (
+                    state["current_range"],
+                    time.time() + SET_RANGE_STALE_REPORT_TIME,
+                )
                 state["current_range"] = target_range
                 print(
                     f"synthetic_data_dds: Setting the radar range (slow) done = {target_range}"
