@@ -23,6 +23,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace provizio
@@ -210,7 +211,11 @@ namespace provizio
         // "provizio_radar_1e3" as position 1; it also accepts leading whitespace and a sign, wrapping "-1"
         // to ULONG_MAX. Requiring the whole remainder to parse keeps one frame_id from aliasing onto
         // another radar's position.
-        if (frame_id.rfind(frame_id_prefix, 0) != 0)
+        //
+        // The prefix test is frame_id.starts_with(frame_id_prefix) spelled out, as starts_with is C++20 and
+        // humble to kilted build this file as C++17.
+        if (frame_id.size() < frame_id_prefix.size() ||
+            std::string_view{frame_id.data(), frame_id_prefix.size()} != frame_id_prefix)
         {
             return provizio_radar_position_unknown;
         }
