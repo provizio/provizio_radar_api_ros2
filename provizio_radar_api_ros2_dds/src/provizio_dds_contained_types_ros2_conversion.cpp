@@ -162,8 +162,10 @@ namespace provizio
         {
             geometry_msgs::msg::Polygon result;
             result.points.reserve(polygon.points.size());
-            std::transform(polygon.points.begin(), polygon.points.end(), std::back_inserter(result.points),
-                           to_ros2_vector3<geometry_msgs::msg::Point32, provizio::contained_point32>);
+            for (const auto &point : polygon.points)
+            {
+                result.points.push_back(to_ros2_vector3<geometry_msgs::msg::Point32>(point));
+            }
             return result;
         }
 

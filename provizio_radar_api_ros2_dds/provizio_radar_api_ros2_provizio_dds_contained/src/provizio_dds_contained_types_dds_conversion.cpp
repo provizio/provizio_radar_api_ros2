@@ -12,8 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <algorithm>
-#include <iterator>
+#include <utility>
 
 #include "builtin_interfaces/msg/Time.h"
 #include "std_msgs/msg/Header.h"
@@ -105,7 +104,10 @@ namespace provizio
         {
             std::vector<provizio::contained_point_field> result;
             result.reserve(fields.size());
-            std::transform(fields.begin(), fields.end(), std::back_inserter(result), to_contained_point_field);
+            for (const auto &field : fields)
+            {
+                result.push_back(to_contained_point_field(field));
+            }
             return result;
         }
 
@@ -148,8 +150,10 @@ namespace provizio
             provizio::contained_polygon result;
             const auto &points = polygon.points();
             result.points.reserve(points.size());
-            std::transform(points.begin(), points.end(), std::back_inserter(result.points),
-                           to_contained_vector3<geometry_msgs::msg::Point32, contained_point32>);
+            for (const auto &point : points)
+            {
+                result.points.push_back(to_contained_vector3<geometry_msgs::msg::Point32, contained_point32>(point));
+            }
             return result;
         }
 
@@ -220,8 +224,10 @@ namespace provizio
         result.supported_ranges.reserve(supported_ranges.size());
         // As of provizio_dds 2.0 / provizio_dds_idls 2.1 radar_info range fields are plain uint32 (were an
         // enum radar_range before); the on-wire bytes are identical.
-        std::transform(supported_ranges.begin(), supported_ranges.end(), std::back_inserter(result.supported_ranges),
-                       [](const std::uint32_t range) { return to_contained_radar_range(range); });
+        for (const std::uint32_t range : supported_ranges)
+        {
+            result.supported_ranges.push_back(to_contained_radar_range(range));
+        }
         result.current_multiplexing_mode = -1;  // TODO(iivanov): Use actual multiplexing mode when it's available
         return result;
     }
@@ -255,8 +261,10 @@ namespace provizio
         result.current_range = to_contained_radar_range(message.current_range());
         const auto &supported_ranges = message.supported_ranges();
         result.supported_ranges.reserve(supported_ranges.size());
-        std::transform(supported_ranges.begin(), supported_ranges.end(), std::back_inserter(result.supported_ranges),
-                       [](const std::uint32_t range) { return to_contained_radar_range(range); });
+        for (const std::uint32_t range : supported_ranges)
+        {
+            result.supported_ranges.push_back(to_contained_radar_range(range));
+        }
         return result;
     }
 }  // namespace provizio

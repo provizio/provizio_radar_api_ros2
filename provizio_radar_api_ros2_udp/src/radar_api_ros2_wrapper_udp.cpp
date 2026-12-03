@@ -361,9 +361,15 @@ namespace provizio
             const auto finite = [](const float value) { return std::isfinite(value); };
             all_entities_finite = all_entities_finite && finite(entity.x) && finite(entity.y) && finite(entity.z) &&
                                   finite(entity.radar_relative_radial_velocity) &&
-                                  finite(entity.ground_relative_radial_velocity) &&
-                                  std::all_of(entity.orientation.begin(), entity.orientation.end(), finite) &&
-                                  std::all_of(entity.size.begin(), entity.size.end(), finite);
+                                  finite(entity.ground_relative_radial_velocity);
+            for (const float component : entity.orientation)
+            {
+                all_entities_finite = all_entities_finite && finite(component);
+            }
+            for (const float component : entity.size)
+            {
+                all_entities_finite = all_entities_finite && finite(component);
+            }
             std::memcpy(&result.data[entity_index * result.point_step], &entity, sizeof(entity));
             ++entity_index;
         }
