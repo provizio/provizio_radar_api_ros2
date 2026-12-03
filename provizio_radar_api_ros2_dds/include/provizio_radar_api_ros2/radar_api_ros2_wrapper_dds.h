@@ -179,6 +179,14 @@ namespace provizio
         RCLCPP_DEBUG(node.get_logger(), "Running with frame_id %s, snr_threshold=%f",
                      (frame_id.empty() ? "unrestricted" : frame_id.c_str()), snr_threshold);
 
+        // Ranges from before a deactivation can't vouch for a quick-set now: radars may have changed range
+        // since, unseen. See radar_range_cache.
+        {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            current_radar_ranges_by_frame_id.clear();
+            current_radar_ranges_by_serial_number.clear();
+        }
+
         // dds_domain_participant
         dds_domain_participant =
             make_dds_domain_participant(static_cast<std::uint32_t>(node.get_parameter(dds_domain_id_param).as_int()));

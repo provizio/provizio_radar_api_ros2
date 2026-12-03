@@ -62,6 +62,14 @@ namespace provizio
             settled_after = now + settle_time;
         }
 
+        // Forgets every range, for when reports may have been missed: a node that wasn't receiving them can
+        // vouch for none of those it holds, not even as the last known
+        void clear()
+        {
+            entries.clear();
+            settled_after = clock::time_point{};
+        }
+
         bool find(const key_t &key, std::int8_t &range) const
         {
             const auto it = entries.find(key);

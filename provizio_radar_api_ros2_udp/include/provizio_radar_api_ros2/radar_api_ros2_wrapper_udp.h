@@ -126,6 +126,13 @@ namespace provizio
         RCLCPP_DEBUG(node.get_logger(), "Running with frame_id %s, snr_threshold=%f",
                      (frame_id.empty() ? "unrestricted" : frame_id.c_str()), snr_threshold);
 
+        // Ranges from before a deactivation can't vouch for a quick-set now: radars may have changed range
+        // since, unseen. See radar_range_cache.
+        {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            current_radar_ranges_by_frame_id.clear();
+        }
+
         // Create ROS2 publishers
         if (node.get_parameter(publish_radar_pc_param).as_bool())
         {
