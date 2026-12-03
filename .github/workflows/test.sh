@@ -166,4 +166,9 @@ fi
 # fail to register the SHM transport ("Failed to create segment ... / SHM Transport is not supported") and
 # fall back to UDP; on Fast-DDS 3.x (kilted+) that breaks discovery and the tests never connect. A 512 MB
 # /dev/shm lets the SHM transport work as intended. Mirrors provizio_dds' own ROS 2 CI.
-docker run --shm-size=512m --name provizio_radar_api_ros2_test_${ROS_DISTRO} --entrypoint "/bin/bash" ${CONTAINER_TAG} -c "export RMW_IMPLEMENTATION=${ROS_RMW} && echo \"Testing via \${RMW_IMPLEMENTATION}...\" && src/provizio_radar_api_ros2/.github/workflows/run_tests.sh"
+# --cap-add=SYS_PTRACE: run_tests.sh's hang watchdog dumps stacks with py-spy and gdb, from processes that
+# aren't ancestors of the ones they inspect. Under Yama's ptrace_scope=1 (the Ubuntu default, which the
+# container inherits from the host kernel) only an ancestor, or a holder of CAP_SYS_PTRACE, may attach,
+# and Docker drops that capability by default - so without it both tools fail with a permission error and
+# a hang leaves no stacks behind. The capability reaches no further than the container's own processes.
+docker run --shm-size=512m --cap-add=SYS_PTRACE --name provizio_radar_api_ros2_test_${ROS_DISTRO} --entrypoint "/bin/bash" ${CONTAINER_TAG} -c "export RMW_IMPLEMENTATION=${ROS_RMW} && echo \"Testing via \${RMW_IMPLEMENTATION}...\" && src/provizio_radar_api_ros2/.github/workflows/run_tests.sh"
