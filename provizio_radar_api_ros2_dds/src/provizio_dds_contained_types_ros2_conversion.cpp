@@ -35,7 +35,10 @@ namespace provizio
 
         provizio::contained_time to_contained_time(const builtin_interfaces::msg::Time &stamp)
         {
-            return {stamp.sec, stamp.nanosec};
+            provizio::contained_time result{};
+            result.sec = stamp.sec;
+            result.nanosec = stamp.nanosec;
+            return result;
         }
 
         std_msgs::msg::Header to_ros2_header(provizio::contained_header header)
@@ -48,7 +51,10 @@ namespace provizio
 
         provizio::contained_header to_contained_header(std_msgs::msg::Header header)
         {
-            return {std::move(header.frame_id), to_contained_time(header.stamp)};
+            provizio::contained_header result;
+            result.frame_id = std::move(header.frame_id);
+            result.stamp = to_contained_time(header.stamp);
+            return result;
         }
 
         sensor_msgs::msg::PointField to_ros2_point_field(provizio::contained_point_field field)
