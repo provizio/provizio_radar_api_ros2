@@ -356,6 +356,9 @@ def _do_run(
             lifecycle.switch("configure", driver_process)
             lifecycle.switch("activate", driver_process)
 
+        # Whether the run watched for the whole timeout, rather than being cut short by a verdict or by a
+        # process exiting
+        waited_out = False
         end_time = time.time() + timeout_sec
         try:
             while True:
@@ -366,6 +369,7 @@ def _do_run(
                     break
                 if time.time() > end_time:
                     print(f"{test_name}: Timeout")
+                    waited_out = True
                     break
                 if synthetic_data.finished():
                     print(
@@ -436,10 +440,19 @@ def _do_run(
                 driver_process.wait()
 
     # Report the results. A run that expects messages passes only with an explicit success. One that
-    # expects nothing (failure_expected) passes only with no verdict at all: success stays None when no
-    # message ever arrived to be checked. An explicit failure fails either way - in a run expecting
-    # nothing it means messages arrived, and failed their checks, which is the leak the run looks for.
-    passed = (test_node.success is None) if failure_expected else (test_node.success is True)
+    # expects nothing (failure_expected) passes only if it watched for the whole timeout and nothing
+    # arrived. Any message counted is one the node should have filtered out, even one that passed its
+    # checks: a verdict is only reached after several, so fewer than that leave success at None. And a
+    # run cut short, by the node or the synthetic data process exiting, didn't watch long enough to
+    # tell - a node that crashed on start-up would otherwise pass every one of these runs.
+    if failure_expected:
+        passed = (
+            waited_out
+            and test_node.total_messages == 0
+            and test_node.success is None
+        )
+    else:
+        passed = test_node.success is True
     if not passed:
         print(
             f"{test_name}: Failure with frame_id_filter={frame_id_filter}. {test_node.total_messages} messages received.\n"
