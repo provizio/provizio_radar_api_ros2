@@ -48,6 +48,6 @@ namespace provizio
         const provizio_radar_api_ros2::srv::SetRadarRange::Request &request, const std::string &frame_id);
     provizio_radar_api_ros2::srv::SetRadarRange::Response to_ros2_set_radar_range_response(
         provizio::contained_set_radar_range_response message);
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINED_TYPES_ROS2_CONVERSION
+#endif  // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINED_TYPES_ROS2_CONVERSION

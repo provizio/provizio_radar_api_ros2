@@ -44,6 +44,6 @@ namespace provizio
                                                                           std::uint32_t header_stamp_nanosec);
     provizio::contained_set_radar_range_response to_contained_set_radar_range_response(
         const provizio::srv::set_radar_range_Response &message);
-} // namespace provizio
+}  // namespace provizio
 
-#endif // SRC_PROVIZIO_DDS_CONTAINED_TYPES_DDS_CONVERSION
+#endif  // SRC_PROVIZIO_DDS_CONTAINED_TYPES_DDS_CONVERSION

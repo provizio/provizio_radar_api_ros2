@@ -344,7 +344,7 @@ namespace provizio
         constexpr std::size_t field_radar_relative_radial_velocity = 3;
         constexpr std::size_t field_signal_to_noise_ratio = 4;
         constexpr std::size_t field_ground_relative_radial_velocity =
-            5; // May be valid or NaN, depending on radar configuration
+            5;  // May be valid or NaN, depending on radar configuration
 
         auto &self = *static_cast<radar_api_ros2_wrapper_udp<node_t> *>(context->user_data);
 
@@ -360,7 +360,7 @@ namespace provizio
         header.stamp = ns_to_ros2_time(point_cloud->timestamp);
         header.frame_id = frame_id;
 
-        auto ros2_radar_pc_publisher = self.ros2_radar_pc_publisher; // Kept alive for the duration of this callback
+        auto ros2_radar_pc_publisher = self.ros2_radar_pc_publisher;  // Kept alive for the duration of this callback
         if (ros2_radar_pc_publisher != nullptr)
         {
             // Convert provizio_radar_point_cloud to sensor_msgs::PointCloud2
@@ -440,14 +440,15 @@ namespace provizio
             self.current_radar_ranges_by_frame_id.observe(point_cloud->radar_position_id, ros2_range);
         }
 
-        auto ros2_radar_info_publisher = self.ros2_radar_info_publisher; // Kept alive for the duration of this callback
+        auto ros2_radar_info_publisher =
+            self.ros2_radar_info_publisher;  // Kept alive for the duration of this callback
         if (ros2_radar_info_publisher != nullptr)
         {
             provizio_radar_api_ros2::msg::RadarInfo radar_info;
             radar_info.header = header;
             radar_info.current_range = ros2_range;
             radar_info.current_multiplexing_mode =
-                -1; // TODO(iivanov): Use actual multiplexing mode when it's available
+                -1;  // TODO(iivanov): Use actual multiplexing mode when it's available
             // TODO(iivanov): serial_number and supported_ranges are currently unavailable in the UDP API
 
             ros2_radar_info_publisher->publish(std::move(radar_info));
@@ -469,7 +470,7 @@ namespace provizio
         }
 
         auto ros2_entities_radar_publisher =
-            self.ros2_entities_radar_publisher; // Kept alive for the duration of this callback
+            self.ros2_entities_radar_publisher;  // Kept alive for the duration of this callback
         if (ros2_entities_radar_publisher == nullptr)
         {
             return;
@@ -669,6 +670,6 @@ namespace provizio
 
         return static_cast<std::uint16_t>(value);
     }
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_UDP
+#endif  // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_UDP

@@ -39,8 +39,8 @@ namespace provizio
         const std::string frame_id_rear_center = frame_id_prefix + "rear_center";
         // NOLINTEND
 
-        constexpr std::uint32_t entity_orientation_num_components = 4; // x, y, z, w
-        constexpr std::uint32_t entity_size_num_components = 3;        // x, y, z
+        constexpr std::uint32_t entity_orientation_num_components = 4;  // x, y, z, w
+        constexpr std::uint32_t entity_size_num_components = 3;         // x, y, z
 
         // ROS 2 PointCloud2 layout of a single radar entity. The exact byte layout is an internal detail
         // (consumers resolve fields via PointCloud2::fields); it carries the same content as the DDS radar
@@ -64,7 +64,7 @@ namespace provizio
         };
         static_assert(sizeof(ros2_radar_entity) % sizeof(float) == 0,
                       "ros2_radar_entity point_step must be a multiple of 4 bytes for aligned float access");
-    } // namespace
+    }  // namespace
 
     bool is_ipv4_address(const std::string &address)
     {
@@ -352,4 +352,4 @@ namespace provizio
 
         return result;
     }
-} // namespace provizio
+}  // namespace provizio

@@ -36,4 +36,4 @@ namespace provizio
     const std::string publish_entities_radar_param = "publish_entities_radar";
     const std::string entities_radar_ros2_topic_name_param = "entities_radar_topic";
     // NOLINTEND
-} // namespace provizio
+}  // namespace provizio

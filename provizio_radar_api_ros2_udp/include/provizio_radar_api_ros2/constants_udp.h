@@ -46,6 +46,6 @@ namespace provizio
     // Radar entities re-publishing (matches the DDS API's publish_entities_radar / entities_radar_topic).
     extern const std::string publish_entities_radar_param;
     extern const std::string entities_radar_ros2_topic_name_param;
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_CONSTANTS_UDP
+#endif  // PROVIZIO_RADAR_API_ROS2_CONSTANTS_UDP

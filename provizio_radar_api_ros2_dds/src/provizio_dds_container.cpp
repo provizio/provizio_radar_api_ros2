@@ -24,7 +24,7 @@
 #ifndef _GNU_SOURCE
 // To make sure dlmopen is available
 #define _GNU_SOURCE
-#endif // _GNU_SOURCE
+#endif  // _GNU_SOURCE
 #include <dlfcn.h>
 
 #include "provizio_radar_api_ros2/provizio_dds_contained.h"
@@ -64,7 +64,7 @@ namespace provizio
         {
             if (handle == nullptr)
             {
-                const char *error = dlerror(); // NOLINT: used in thread safe manner here
+                const char *error = dlerror();  // NOLINT: used in thread safe manner here
                 assert(error != nullptr);
 
                 throw std::runtime_error{std::string{"Failed to load "} + provizio_dds_contained_lib + ": " +
@@ -92,15 +92,15 @@ namespace provizio
         {
             std::lock_guard<std::mutex> lock{dlsym_mutex};
 
-            dlerror(); // Clear any error there was, if any. NOLINT: thread safe due to lock_guard
-            auto *result = ::dlsym(handle, symbol); // NOLINT: thread safe due to lock_guard
-            auto *const error = dlerror();          // Check for error/success. NOLINT: thread safe due to lock_guard
+            dlerror();  // Clear any error there was, if any. NOLINT: thread safe due to lock_guard
+            auto *result = ::dlsym(handle, symbol);  // NOLINT: thread safe due to lock_guard
+            auto *const error = dlerror();           // Check for error/success. NOLINT: thread safe due to lock_guard
             if (error)
             {
                 throw std::runtime_error{std::string{"Error loading "} + symbol + ": " + error};
             }
 
-            return reinterpret_cast<function_type *>(result); // NOLINT: reinterpret_cast is required here (C API)
+            return reinterpret_cast<function_type *>(result);  // NOLINT: reinterpret_cast is required here (C API)
         }
 
         void provizio_dds_container::check_loaded()
@@ -110,7 +110,7 @@ namespace provizio
                 throw std::runtime_error{std::string{"Failed to load "} + provizio_dds_contained_lib};
             }
         }
-    } // namespace
+    }  // namespace
 
 #define GET_CONTAINED_FUNCTION(function_name, function_var) /*NOLINT: macro is required here*/                         \
     using function_type = decltype(function_name);                                                                     \
@@ -185,7 +185,7 @@ namespace provizio
         std::array<char, contained_set_radar_range_error_message_capacity> error_message{};
         std::array<std::int8_t, contained_set_radar_range_max_supported_ranges> supported_ranges{};
         bool success = false;
-        std::int8_t current_range = -1; // provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE
+        std::int8_t current_range = -1;  // provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE
         std::size_t num_supported_ranges = 0;
 
         // The buffer capacities are passed explicitly: the contained library compiles its own copy of the
@@ -204,11 +204,11 @@ namespace provizio
             out_response = contained_set_radar_range_response{};
             out_response.success = success;
             out_response.current_range = current_range;
-            out_response.error_message = error_message.data(); // null-terminated by the contained library
+            out_response.error_message = error_message.data();  // null-terminated by the contained library
             out_response.supported_ranges.assign(supported_ranges.begin(),
-                                                  supported_ranges.begin() + static_cast<std::ptrdiff_t>(num_ranges));
+                                                 supported_ranges.begin() + static_cast<std::ptrdiff_t>(num_ranges));
         }
 
         return status;
     }
-} // namespace provizio
+}  // namespace provizio

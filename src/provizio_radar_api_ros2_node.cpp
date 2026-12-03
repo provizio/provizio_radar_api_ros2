@@ -35,7 +35,7 @@ namespace provizio
       private:
         std::unique_ptr<radar_api_ros2_wrapper<rclcpp::Node>> api_wrapper;
     };
-} // namespace provizio
+}  // namespace provizio
 
 int main(int argc, char *argv[])
 {

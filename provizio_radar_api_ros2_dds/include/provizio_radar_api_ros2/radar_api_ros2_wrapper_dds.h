@@ -392,7 +392,7 @@ namespace provizio
         }
 
         auto publisher =
-            self.ros2_radar_pc_publisher; // To make sure it can't be destroyed by another thread during this call
+            self.ros2_radar_pc_publisher;  // To make sure it can't be destroyed by another thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message), self.snr_threshold));
@@ -408,8 +408,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_radar_pc_sr_publisher; // To make sure it can't be destroyed by another thread
-                                                          // during this call
+        auto publisher = self.ros2_radar_pc_sr_publisher;  // To make sure it can't be destroyed by another thread
+                                                           // during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message), self.snr_threshold));
@@ -425,8 +425,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_entities_radar_publisher; // To make sure it can't be destroyed by another
-                                                             // thread during this call
+        auto publisher = self.ros2_entities_radar_publisher;  // To make sure it can't be destroyed by another
+                                                              // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message)));
@@ -442,8 +442,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_entities_camera_publisher; // To make sure it can't be destroyed by another
-                                                              // thread during this call
+        auto publisher = self.ros2_entities_camera_publisher;  // To make sure it can't be destroyed by another
+                                                               // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message)));
@@ -459,8 +459,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_entities_fusion_publisher; // To make sure it can't be destroyed by another
-                                                              // thread during this call
+        auto publisher = self.ros2_entities_fusion_publisher;  // To make sure it can't be destroyed by another
+                                                               // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message)));
@@ -478,8 +478,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_radar_odometry_publisher; // To make sure it can't be destroyed by another
-                                                             // thread during this call
+        auto publisher = self.ros2_radar_odometry_publisher;  // To make sure it can't be destroyed by another
+                                                              // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_odometry(std::move(message)));
@@ -495,8 +495,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_camera_publisher; // To make sure it can't be destroyed by another thread
-                                                     // during this call
+        auto publisher = self.ros2_camera_publisher;  // To make sure it can't be destroyed by another thread
+                                                      // during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_image(std::move(message)));
@@ -513,8 +513,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_radar_freespace_publisher; // To make sure it can't be destroyed by another
-                                                              // thread during this call
+        auto publisher = self.ros2_radar_freespace_publisher;  // To make sure it can't be destroyed by another
+                                                               // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_polygon_stamped(message));
@@ -522,7 +522,7 @@ namespace provizio
 
 #if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
         auto instance_publisher = static_cast<radar_api_ros2_wrapper_dds<node_t> *>(context)
-                                      ->ros2_radar_freespace_instance_publisher; // Same logic as above
+                                      ->ros2_radar_freespace_instance_publisher;  // Same logic as above
         if (instance_publisher != nullptr)
         {
             instance_publisher->publish(to_ros2_polygon_instance_stamped(message));
@@ -540,8 +540,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_camera_freespace_publisher; // To make sure it can't be destroyed by another
-                                                               // thread during this call
+        auto publisher = self.ros2_camera_freespace_publisher;  // To make sure it can't be destroyed by another
+                                                                // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_polygon_stamped(message));
@@ -549,7 +549,7 @@ namespace provizio
 
 #if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
         auto instance_publisher = static_cast<radar_api_ros2_wrapper_dds<node_t> *>(context)
-                                      ->ros2_camera_freespace_instance_publisher; // Same logic as above
+                                      ->ros2_camera_freespace_instance_publisher;  // Same logic as above
         if (instance_publisher != nullptr)
         {
             instance_publisher->publish(to_ros2_polygon_instance_stamped(message));
@@ -575,8 +575,8 @@ namespace provizio
             }
         }
 
-        auto publisher = self.ros2_radar_info_publisher; // To make sure it can't be destroyed by another thread
-                                                         // during this call
+        auto publisher = self.ros2_radar_info_publisher;  // To make sure it can't be destroyed by another thread
+                                                          // during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_radar_info(std::move(message)));
@@ -783,6 +783,6 @@ namespace provizio
     {
         return this->frame_id.empty() || this->frame_id == message_frame_id;
     }
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_DDS
+#endif  // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_DDS

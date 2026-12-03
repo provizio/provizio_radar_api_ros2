@@ -31,9 +31,9 @@ namespace provizio
         // plausible-looking range (256 -> SHORT_RANGE, 200 -> -56), which the ROS 2 client cannot tell
         // apart from a genuine answer. Anything unrecognised becomes UNKNOWN_RANGE, matching what the
         // UDP wrapper's udp_api_radar_range_to_ros2_range does.
-        constexpr std::int8_t contained_unknown_range = -1; // RadarInfo::UNKNOWN_RANGE
-        constexpr std::uint32_t dds_unknown_range = 65535;  // radar_info_Constants::UNKNOWN_RANGE
-        constexpr std::uint32_t dds_max_known_range = 4;    // radar_info_Constants::HYPER_LONG_RANGE
+        constexpr std::int8_t contained_unknown_range = -1;  // RadarInfo::UNKNOWN_RANGE
+        constexpr std::uint32_t dds_unknown_range = 65535;   // radar_info_Constants::UNKNOWN_RANGE
+        constexpr std::uint32_t dds_max_known_range = 4;     // radar_info_Constants::HYPER_LONG_RANGE
 
         std::int8_t to_contained_radar_range(const std::uint32_t dds_range)
         {
@@ -110,7 +110,7 @@ namespace provizio
         }
 
         template <typename dds_vector_type,
-                  typename contained_vector_type = contained_vector3> // supports both Point and Vector3 types
+                  typename contained_vector_type = contained_vector3>  // supports both Point and Vector3 types
         contained_vector_type to_contained_vector3(const dds_vector_type &vector)
         {
             return {vector.x(), vector.y(), vector.z()};
@@ -142,7 +142,7 @@ namespace provizio
         {
             return {to_contained_twist(twist.twist()), twist.covariance()};
         }
-    } // namespace
+    }  // namespace
 
     provizio::contained_pointcloud2 to_contained_pointcloud2(const sensor_msgs::msg::PointCloud2 &message)
     {
@@ -222,7 +222,7 @@ namespace provizio
         // enum radar_range before); the on-wire bytes are identical.
         std::transform(supported_ranges.begin(), supported_ranges.end(), std::back_inserter(result.supported_ranges),
                        [](const std::uint32_t range) { return to_contained_radar_range(range); });
-        result.current_multiplexing_mode = -1; // TODO(iivanov): Use actual multiplexing mode when it's available
+        result.current_multiplexing_mode = -1;  // TODO(iivanov): Use actual multiplexing mode when it's available
         return result;
     }
 
@@ -259,4 +259,4 @@ namespace provizio
                        [](const std::uint32_t range) { return to_contained_radar_range(range); });
         return result;
     }
-} // namespace provizio
+}  // namespace provizio

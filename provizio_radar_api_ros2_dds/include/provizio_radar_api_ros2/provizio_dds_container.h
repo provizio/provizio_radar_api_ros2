@@ -48,6 +48,6 @@ namespace provizio
                                                                  std::uint64_t timeout_ns,
                                                                  std::atomic<bool> *should_stop,
                                                                  contained_set_radar_range_response &out_response);
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINER
+#endif  // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINER

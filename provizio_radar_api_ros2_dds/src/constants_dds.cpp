@@ -50,4 +50,4 @@ namespace provizio
     const std::string radar_info_dds_topic_name = "rt/provizio_radar_info";
     const std::string set_radar_range_dds_service_name = "provizio_set_radar_range";
     // NOLINTEND
-} // namespace provizio
+}  // namespace provizio

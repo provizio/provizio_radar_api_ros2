@@ -62,6 +62,6 @@ namespace provizio
     // DDS request/response service name (same in provizio_dds and ROS 2). The request/response DDS
     // topics rq/provizio_set_radar_rangeRequest and rr/provizio_set_radar_rangeReply are inferred from it.
     extern const std::string set_radar_range_dds_service_name;
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_CONSTANTS_DDS
+#endif  // PROVIZIO_RADAR_API_ROS2_CONSTANTS_DDS

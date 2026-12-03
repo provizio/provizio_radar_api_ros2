@@ -28,7 +28,7 @@ namespace provizio
     using on_message_context = void *;
     template <typename contained_data_type>
     using on_message_function = void (*)(on_message_context context, contained_data_type message);
-} // namespace provizio
+}  // namespace provizio
 
 extern "C"
 {
@@ -75,4 +75,4 @@ extern "C"
         std::size_t out_supported_ranges_capacity, std::size_t *out_num_supported_ranges);
 }
 
-#endif // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINED
+#endif  // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINED

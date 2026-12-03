@@ -127,6 +127,6 @@ namespace provizio
                ") to HYPER_LONG_RANGE (" +
                std::to_string(static_cast<int>(provizio_radar_api_ros2::msg::RadarInfo::HYPER_LONG_RANGE)) + ")";
     }
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_RADAR_RANGE
+#endif  // PROVIZIO_RADAR_API_ROS2_RADAR_RANGE

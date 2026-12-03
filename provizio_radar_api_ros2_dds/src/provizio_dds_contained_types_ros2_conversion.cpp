@@ -23,7 +23,7 @@ namespace provizio
 {
     namespace
     {
-        const std::string snr_field_name = "signal_to_noise_ratio"; // NOLINT: Never throws
+        const std::string snr_field_name = "signal_to_noise_ratio";  // NOLINT: Never throws
 
         builtin_interfaces::msg::Time to_ros2_time(const provizio::contained_time &stamp)
         {
@@ -129,15 +129,15 @@ namespace provizio
             if (value_byte_order_bigendian != is_host_big_endian)
             {
                 // Byte order needs to be reversed
-                std::uint32_t value_as_uint32_t; // NOLINT: Initialized right below
+                std::uint32_t value_as_uint32_t;  // NOLINT: Initialized right below
                 static_assert(sizeof(value_as_uint32_t) == sizeof(value), "uint32_t and float sizes mismatch!");
                 memcpy(&value_as_uint32_t, &value, sizeof(value_as_uint32_t));
 
                 // Clang-tidy has a number of complains regarding the expression below, but we really have to do a
                 // pretty non-standard thing here
                 value_as_uint32_t =
-                    ((value_as_uint32_t & 0xff000000) >> 24) | ((value_as_uint32_t & 0x00ff0000) >> 8) | // NOLINT
-                    ((value_as_uint32_t & 0x0000ff00) << 8) | ((value_as_uint32_t & 0x000000ff) << 24);  // NOLINT
+                    ((value_as_uint32_t & 0xff000000) >> 24) | ((value_as_uint32_t & 0x00ff0000) >> 8) |  // NOLINT
+                    ((value_as_uint32_t & 0x0000ff00) << 8) | ((value_as_uint32_t & 0x000000ff) << 24);   // NOLINT
 
                 memcpy(&value, &value_as_uint32_t, sizeof(value_as_uint32_t));
             }
@@ -153,11 +153,11 @@ namespace provizio
                 throw std::out_of_range{"offset is out of range of data"};
             }
 
-            float value; // NOLINT: Initialized right below
+            float value;  // NOLINT: Initialized right below
             std::memcpy(&value, &data[offset], sizeof(float));
             return get_float_host_byte_order(value, bigendian_data);
         }
-    } // namespace
+    }  // namespace
 
     sensor_msgs::msg::PointCloud2 to_ros2_pointcloud2(provizio::contained_pointcloud2 message,
                                                       const float snr_threshold)
@@ -313,4 +313,4 @@ namespace provizio
         result.supported_ranges = std::move(message.supported_ranges);
         return result;
     }
-} // namespace provizio
+}  // namespace provizio

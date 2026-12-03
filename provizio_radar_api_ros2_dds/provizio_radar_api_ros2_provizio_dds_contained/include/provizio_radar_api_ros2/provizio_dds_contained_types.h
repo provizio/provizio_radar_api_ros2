@@ -161,7 +161,7 @@ namespace provizio
     {
         bool success{false};
         std::string error_message;
-        std::int8_t current_range{-1}; // provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE
+        std::int8_t current_range{-1};  // provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE
         std::vector<std::int8_t> supported_ranges;
     };
 
@@ -169,10 +169,10 @@ namespace provizio
     // was received; check contained_set_radar_range_response::success for whether the range was set.
     enum class contained_set_radar_range_status : std::int32_t
     {
-        ok = 0,         // A response was received from the radar
-        timed_out = 1,  // No response received within the timeout
-        error = 2,      // Failed to issue the request
-        interrupted = 3 // The wait was interrupted (the node is being deactivated / shut down)
+        ok = 0,          // A response was received from the radar
+        timed_out = 1,   // No response received within the timeout
+        error = 2,       // Failed to issue the request
+        interrupted = 3  // The wait was interrupted (the node is being deactivated / shut down)
     };
 
     // The set_radar_range request/response crosses the extern "C" boundary of a library dlmopen'd into a
@@ -182,6 +182,6 @@ namespace provizio
     // arrays with these fixed capacities.
     constexpr std::size_t contained_set_radar_range_error_message_capacity = 256;
     constexpr std::size_t contained_set_radar_range_max_supported_ranges = 16;
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINED_TYPES
+#endif  // PROVIZIO_RADAR_API_ROS2_PROVIZIO_DDS_CONTAINED_TYPES

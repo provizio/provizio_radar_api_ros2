@@ -27,12 +27,12 @@ namespace provizio
 
             union {
                 std::uint32_t as_int;
-                std::uint8_t as_bytes[4]; // NOLINT: Has to be that way for the check to work correctly
+                std::uint8_t as_bytes[4];  // NOLINT: Has to be that way for the check to work correctly
             } testint{test_value};
 
-            return testint.as_bytes[0] == test_byte; // NOLINT: Has to be that way for the check to work correctly
+            return testint.as_bytes[0] == test_byte;  // NOLINT: Has to be that way for the check to work correctly
         }
-    } // namespace detail
+    }  // namespace detail
 
     // NOLINTBEGIN: These global constants don't throw on construction
     const std::string default_frame_id{};
@@ -60,4 +60,4 @@ namespace provizio
     const rclcpp::QoS default_ros2_qos{10};
     const bool is_host_big_endian = detail::is_host_big_endian();
     // NOLINTEND
-} // namespace provizio
+}  // namespace provizio
