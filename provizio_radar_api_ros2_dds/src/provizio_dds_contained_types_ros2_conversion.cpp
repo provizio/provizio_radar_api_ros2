@@ -51,7 +51,7 @@ namespace provizio
             return {std::move(header.frame_id), to_contained_time(header.stamp)};
         }
 
-        sensor_msgs::msg::PointField to_ros2_point_field(provizio::contained_point_field &&field)
+        sensor_msgs::msg::PointField to_ros2_point_field(provizio::contained_point_field field)
         {
             sensor_msgs::msg::PointField result;
             result.name = std::move(field.name);
@@ -157,6 +157,26 @@ namespace provizio
             std::memcpy(&value, &data[offset], sizeof(float));
             return get_float_host_byte_order(value, bigendian_data);
         }
+
+        geometry_msgs::msg::Polygon to_ros2_polygon(const provizio::contained_polygon &polygon)
+        {
+            geometry_msgs::msg::Polygon result;
+            result.points.reserve(polygon.points.size());
+            std::transform(polygon.points.begin(), polygon.points.end(), std::back_inserter(result.points),
+                           to_ros2_vector3<geometry_msgs::msg::Point32, provizio::contained_point32>);
+            return result;
+        }
+
+#if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
+        geometry_msgs::msg::PolygonInstance to_ros2_polygon_instance(
+            const provizio::contained_polygon_instance &message)
+        {
+            geometry_msgs::msg::PolygonInstance result;
+            result.polygon = to_ros2_polygon(message.polygon);
+            result.id = message.id;
+            return result;
+        }
+#endif
     }  // namespace
 
     sensor_msgs::msg::PointCloud2 to_ros2_pointcloud2(provizio::contained_pointcloud2 message,
@@ -194,7 +214,7 @@ namespace provizio
                 result.data.reserve(message.data.size());
                 for (std::size_t i = 0; i < message.width; ++i)
                 {
-                    if (get_float_from_buffer(message.data, i * message.point_step + snr_offset,
+                    if (get_float_from_buffer(message.data, (i * message.point_step) + snr_offset,
                                               message.is_bigendian) >= snr_threshold)
                     {
                         // Add this point
@@ -239,15 +259,6 @@ namespace provizio
         return result;
     }
 
-    geometry_msgs::msg::Polygon to_ros2_polygon(const provizio::contained_polygon &polygon)
-    {
-        geometry_msgs::msg::Polygon result;
-        result.points.reserve(polygon.points.size());
-        std::transform(polygon.points.begin(), polygon.points.end(), std::back_inserter(result.points),
-                       to_ros2_vector3<geometry_msgs::msg::Point32, provizio::contained_point32>);
-        return result;
-    }
-
     geometry_msgs::msg::PolygonStamped to_ros2_polygon_stamped(
         const provizio::contained_polygon_instance_stamped &message)
     {
@@ -258,14 +269,6 @@ namespace provizio
     }
 
 #if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
-    geometry_msgs::msg::PolygonInstance to_ros2_polygon_instance(const provizio::contained_polygon_instance &message)
-    {
-        geometry_msgs::msg::PolygonInstance result;
-        result.polygon = to_ros2_polygon(message.polygon);
-        result.id = message.id;
-        return result;
-    }
-
     geometry_msgs::msg::PolygonInstanceStamped to_ros2_polygon_instance_stamped(
         const provizio::contained_polygon_instance_stamped &message)
     {

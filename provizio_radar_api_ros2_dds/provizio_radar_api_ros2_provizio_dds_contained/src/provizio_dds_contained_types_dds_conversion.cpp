@@ -142,6 +142,25 @@ namespace provizio
         {
             return {to_contained_twist(twist.twist()), twist.covariance()};
         }
+
+        provizio::contained_polygon to_contained_polygon(const geometry_msgs::msg::Polygon &polygon)
+        {
+            provizio::contained_polygon result;
+            const auto &points = polygon.points();
+            result.points.reserve(points.size());
+            std::transform(points.begin(), points.end(), std::back_inserter(result.points),
+                           to_contained_vector3<geometry_msgs::msg::Point32, contained_point32>);
+            return result;
+        }
+
+        provizio::contained_polygon_instance to_contained_polygon_instance(
+            const geometry_msgs::msg::PolygonInstance &message)
+        {
+            provizio::contained_polygon_instance result;
+            result.polygon = to_contained_polygon(message.polygon());
+            result.id = message.id();
+            return result;
+        }
     }  // namespace
 
     provizio::contained_pointcloud2 to_contained_pointcloud2(const sensor_msgs::msg::PointCloud2 &message)
@@ -179,25 +198,6 @@ namespace provizio
         result.is_bigendian = message.is_bigendian();
         result.step = message.step();
         result.data = message.data();
-        return result;
-    }
-
-    provizio::contained_polygon to_contained_polygon(const geometry_msgs::msg::Polygon &polygon)
-    {
-        provizio::contained_polygon result;
-        const auto &points = polygon.points();
-        result.points.reserve(points.size());
-        std::transform(points.begin(), points.end(), std::back_inserter(result.points),
-                       to_contained_vector3<geometry_msgs::msg::Point32, contained_point32>);
-        return result;
-    }
-
-    provizio::contained_polygon_instance to_contained_polygon_instance(
-        const geometry_msgs::msg::PolygonInstance &message)
-    {
-        provizio::contained_polygon_instance result;
-        result.polygon = to_contained_polygon(message.polygon());
-        result.id = message.id();
         return result;
     }
 

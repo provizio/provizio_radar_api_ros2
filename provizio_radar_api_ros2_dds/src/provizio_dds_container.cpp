@@ -17,6 +17,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <link.h>
 #include <mutex>
 #include <stdexcept>
@@ -92,11 +93,11 @@ namespace provizio
 
         template <typename function_type> function_type *provizio_dds_container::dlsym(const char *symbol)
         {
-            std::lock_guard<std::mutex> lock{dlsym_mutex};
+            const std::scoped_lock lock{dlsym_mutex};
 
-            dlerror();  // Clear any error there was, if any. NOLINT: thread safe due to lock_guard
-            auto *result = ::dlsym(handle, symbol);  // NOLINT: thread safe due to lock_guard
-            auto *const error = dlerror();           // Check for error/success. NOLINT: thread safe due to lock_guard
+            dlerror();  // Clear any error there was, if any. NOLINT: thread safe due to scoped_lock
+            auto *result = ::dlsym(handle, symbol);  // NOLINT: thread safe due to scoped_lock
+            auto *const error = dlerror();           // Check for error/success. NOLINT: thread safe due to scoped_lock
             if (error)
             {
                 throw std::runtime_error{std::string{"Error loading "} + symbol + ": " + error};
@@ -198,7 +199,7 @@ namespace provizio
     }
 
     contained_set_radar_range_status dds_request_set_radar_range(const std::shared_ptr<void> &service_client,
-                                                                 contained_set_radar_range request,
+                                                                 const contained_set_radar_range &request,
                                                                  const std::uint64_t timeout_ns,
                                                                  std::atomic<bool> *const should_stop,
                                                                  contained_set_radar_range_response &out_response)
@@ -224,14 +225,14 @@ namespace provizio
         if (status == contained_set_radar_range_status::ok)
         {
             // num_supported_ranges is written by the dlmopen'd contained library; clamp it to the buffer
-            // capacity before using it to form an iterator, never trusting a cross-boundary count blindly.
+            // capacity before copying that many out of it, never trusting a cross-boundary count blindly.
             const std::size_t num_ranges = std::min(num_supported_ranges, supported_ranges.size());
             out_response = contained_set_radar_range_response{};
             out_response.success = success;
             out_response.current_range = current_range;
             out_response.error_message = error_message.data();  // null-terminated by the contained library
-            out_response.supported_ranges.assign(supported_ranges.begin(),
-                                                 supported_ranges.begin() + static_cast<std::ptrdiff_t>(num_ranges));
+            out_response.supported_ranges.reserve(num_ranges);
+            std::copy_n(supported_ranges.begin(), num_ranges, std::back_inserter(out_response.supported_ranges));
         }
 
         return status;

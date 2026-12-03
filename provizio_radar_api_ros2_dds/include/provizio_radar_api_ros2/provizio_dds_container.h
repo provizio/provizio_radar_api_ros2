@@ -44,7 +44,7 @@ namespace provizio
     std::shared_ptr<void> make_dds_service_client_set_radar_range(const std::shared_ptr<void> &domain_participant,
                                                                   const std::string &service_name);
     contained_set_radar_range_status dds_request_set_radar_range(const std::shared_ptr<void> &service_client,
-                                                                 contained_set_radar_range request,
+                                                                 const contained_set_radar_range &request,
                                                                  std::uint64_t timeout_ns,
                                                                  std::atomic<bool> *should_stop,
                                                                  contained_set_radar_range_response &out_response);

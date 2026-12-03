@@ -18,7 +18,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
-#include <cstring>
 #include <exception>
 #include <future>
 #include <iostream>
@@ -85,7 +84,7 @@ extern "C"
             return provizio::dds::make_subscriber<sensor_msgs::msg::PointCloud2PubSubType>(
                 std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
                 [context, on_message](const sensor_msgs::msg::PointCloud2 &message) {
-                    return on_message(context, provizio::to_contained_pointcloud2(message));
+                    on_message(context, provizio::to_contained_pointcloud2(message));
                 });
         });
     }
@@ -99,7 +98,7 @@ extern "C"
             return provizio::dds::make_subscriber<nav_msgs::msg::OdometryPubSubType>(
                 std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
                 [context, on_message](const nav_msgs::msg::Odometry &message) {
-                    return on_message(context, provizio::to_contained_odometry(message));
+                    on_message(context, provizio::to_contained_odometry(message));
                 });
         });
     }
@@ -113,7 +112,7 @@ extern "C"
             return provizio::dds::make_subscriber<sensor_msgs::msg::ImagePubSubType>(
                 std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
                 [context, on_message](const sensor_msgs::msg::Image &message) {
-                    return on_message(context, provizio::to_contained_image(message));
+                    on_message(context, provizio::to_contained_image(message));
                 });
         });
     }
@@ -127,7 +126,7 @@ extern "C"
             return provizio::dds::make_subscriber<geometry_msgs::msg::PolygonInstanceStampedPubSubType>(
                 std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
                 [context, on_message](const geometry_msgs::msg::PolygonInstanceStamped &message) {
-                    return on_message(context, provizio::to_contained_polygon_instance_stamped(message));
+                    on_message(context, provizio::to_contained_polygon_instance_stamped(message));
                 });
         });
     }
@@ -141,7 +140,7 @@ extern "C"
             return provizio::dds::make_subscriber<provizio::msg::radar_infoPubSubType>(
                 std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
                 [context, on_message](const provizio::msg::radar_info &message) {
-                    return on_message(context, provizio::to_contained_radar_info(message));
+                    on_message(context, provizio::to_contained_radar_info(message));
                 });
         });
     }
@@ -245,8 +244,8 @@ extern "C"
 
                     const std::size_t message_length =
                         std::min(response.error_message.size(), out_error_message_capacity - 1);
-                    std::memcpy(out_error_message, response.error_message.data(), message_length);
-                    out_error_message[message_length] = '\0';
+                    // copy_n returns where its copy ends, which is where the terminator goes
+                    *std::copy_n(response.error_message.data(), message_length, out_error_message) = '\0';
 
                     const std::size_t num_ranges =
                         std::min(response.supported_ranges.size(), out_supported_ranges_capacity);
@@ -258,13 +257,12 @@ extern "C"
                     if (message_length < response.error_message.size())
                     {
                         std::cerr << "[provizio_dds_contained] set_radar_range error_message truncated from "
-                                  << response.error_message.size() << " to " << message_length << " bytes" << std::endl;
+                                  << response.error_message.size() << " to " << message_length << " bytes\n";
                     }
                     if (num_ranges < response.supported_ranges.size())
                     {
                         std::cerr << "[provizio_dds_contained] set_radar_range supported_ranges truncated from "
-                                  << response.supported_ranges.size() << " to " << num_ranges << " entries"
-                                  << std::endl;
+                                  << response.supported_ranges.size() << " to " << num_ranges << " entries\n";
                     }
 
                     return provizio::contained_set_radar_range_status::ok;
