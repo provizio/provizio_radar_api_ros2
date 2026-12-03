@@ -7,7 +7,7 @@ set(BUILD_SIMPLE_NODE ON CACHE BOOL "Enable building of provizio_radar_api_ros2_
 set(BUILD_LIFECYCLE_NODE ON CACHE BOOL "Enable building of provizio_radar_api_ros2_lifecycle_node")
 set(PROVIZIO_RADAR_API "dds" CACHE STRING "Underlying Provizio radar API: dds / udp")
 set(PROVIZIO_DDS_VERSION "2.0.5" CACHE STRING "provizio_dds version (for dds API)")
-set(PROVIZIO_API_CORE_VERSION "1.11.0" CACHE STRING "provizio_radar_api_core version (for udp API)")
+set(PROVIZIO_API_CORE_VERSION "1.11.1" CACHE STRING "provizio_radar_api_core version (for udp API)")
 
 set(PROJECT "provizio_radar_api_ros2")
 set(NODES_BASE_NAME "provizio_radar")
