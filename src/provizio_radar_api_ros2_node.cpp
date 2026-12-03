@@ -69,7 +69,7 @@ int main(int argc, char *argv[])
         }
         else
         {
-            std::cerr << "provizio_radar_api_ros2_node threw an exception: " << exception.what() << std::endl;
+            std::cerr << "provizio_radar_api_ros2_node threw an exception: " << exception.what() << '\n';
         }
 
         error_code = 1;
