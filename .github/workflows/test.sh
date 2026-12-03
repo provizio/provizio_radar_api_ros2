@@ -25,6 +25,7 @@ CMAKE_BUILD_TYPE=${4:-"Release"}
 ROS_RMW=${5:-"rmw_fastrtps_cpp"}
 STATIC_ANALYSIS=${6:-"OFF"}
 CONTAINER_TAG="provizio_radar_api_ros2_test:${ROS_DISTRO}"
+CONTAINER_NAME="provizio_radar_api_ros2_test_${ROS_DISTRO}"
 # Where the ros:<distro> base image comes from. Defaults to Docker Hub, so a local build needs no
 # credentials. CI overrides it with this org's GHCR mirror and sets a fallback, because Docker Hub
 # limits anonymous pulls per source IP and this matrix cannot stay under that limit.
@@ -49,7 +50,20 @@ cd $(cd -P -- "$(dirname -- "$0")" && pwd -P)/../..
 # A build failure that is neither is reported straight away - retrying it would burn CI time across
 # the whole matrix for no reason.
 BUILD_LOG=$(mktemp)
-trap 'rm -f "${BUILD_LOG}"' EXIT
+# The network the tests run on (see below), once it exists. Removed here so that it goes however the
+# script exits: networks that outlive their runs would pile up on a self-hosted runner until Docker ran
+# out of address ranges to give new ones.
+TEST_NETWORK=""
+cleanup() {
+    rm -f "${BUILD_LOG}"
+    if [ -n "${TEST_NETWORK}" ]; then
+        # A network can't be removed while a running container is attached to it, as the test container
+        # still is if this script is stopped part-way through the tests
+        docker network disconnect --force "${TEST_NETWORK}" "${CONTAINER_NAME}" > /dev/null 2>&1 || true
+        docker network rm "${TEST_NETWORK}" > /dev/null || echo "Failed to remove the Docker network ${TEST_NETWORK}"
+    fi
+}
+trap cleanup EXIT
 BUILD_ATTEMPTS=2
 
 # Builds against one base image registry. Returns:
@@ -157,8 +171,18 @@ else
     fi
 fi
 
-# shellcheck disable=SC2086
-(docker rm -f provizio_radar_api_ros2_test_${ROS_DISTRO} || true) > /dev/null 2>&1
+(docker rm -f "${CONTAINER_NAME}" || true) > /dev/null 2>&1
+
+# The tests run on a network of this run's own. On Docker's default bridge network the containers of two
+# runs at once can reach each other - which they do wherever several self-hosted runner instances share a
+# host - and DDS discovery finds the other run's nodes: one run's harness then drives the other's lifecycle
+# node and calls its services, and UDP test traffic can cross between them too, failing both runs in ways
+# that look like bugs in the code under test. Created just before the container that uses it, so that a
+# "docker system prune" from a job on another runner has no time to remove it as unused.
+test_network="${CONTAINER_NAME}_$$_$(date +%s%N)"
+docker network create "${test_network}" > /dev/null
+TEST_NETWORK="${test_network}"
+
 # shellcheck disable=SC2086
 # --shm-size=512m: the DDS request/response tests run several Fast-DDS participants (radar, node's
 # contained DDS, ROS 2 RMW) at once, and provizio's large-sample QoS sizes each participant's shared-memory
@@ -171,4 +195,5 @@ fi
 # container inherits from the host kernel) only an ancestor, or a holder of CAP_SYS_PTRACE, may attach,
 # and Docker drops that capability by default - so without it both tools fail with a permission error and
 # a hang leaves no stacks behind. The capability reaches no further than the container's own processes.
-docker run --shm-size=512m --cap-add=SYS_PTRACE --name provizio_radar_api_ros2_test_${ROS_DISTRO} --entrypoint "/bin/bash" ${CONTAINER_TAG} -c "export RMW_IMPLEMENTATION=${ROS_RMW} && echo \"Testing via \${RMW_IMPLEMENTATION}...\" && src/provizio_radar_api_ros2/.github/workflows/run_tests.sh"
+# --network: the run's own network, see above.
+docker run --shm-size=512m --cap-add=SYS_PTRACE --network "${TEST_NETWORK}" --name "${CONTAINER_NAME}" --entrypoint "/bin/bash" ${CONTAINER_TAG} -c "export RMW_IMPLEMENTATION=${ROS_RMW} && echo \"Testing via \${RMW_IMPLEMENTATION}...\" && src/provizio_radar_api_ros2/.github/workflows/run_tests.sh"
