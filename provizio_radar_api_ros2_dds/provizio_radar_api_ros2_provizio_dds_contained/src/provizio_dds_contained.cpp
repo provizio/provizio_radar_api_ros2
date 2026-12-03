@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <exception>
 #include <future>
 #include <iostream>
 #include <memory>
@@ -36,79 +37,128 @@
 
 #include "provizio_dds_contained_types_dds_conversion.h"
 
+namespace
+{
+    // Stores what make() returns in *out, for one of the make_* functions below to hand back (see
+    // provizio_dds_contained.h). Whatever make() throws is caught and reported here, since no exception
+    // may unwind across the dlmopen boundary.
+    template <typename make_function_type>
+    bool make_into(const char *const function_name, std::shared_ptr<void> *const out, const make_function_type &make)
+    {
+        if (out == nullptr)
+        {
+            return false;
+        }
+
+        try
+        {
+            *out = make();
+            return true;
+        }
+        catch (const std::exception &exception)
+        {
+            std::cerr << "[provizio_dds_contained] " << function_name << " failed: " << exception.what() << '\n';
+        }
+        catch (...)
+        {
+            std::cerr << "[provizio_dds_contained] " << function_name << " failed\n";
+        }
+
+        return false;
+    }
+}  // namespace
+
 extern "C"
 {
-    std::shared_ptr<void> provizio_dds_contained_make_domain_participant(const std::uint32_t domain_id)
+    bool provizio_dds_contained_make_domain_participant(const std::uint32_t domain_id, std::shared_ptr<void> *const out)
     {
-        return provizio::dds::make_domain_participant(domain_id);
+        return make_into("provizio_dds_contained_make_domain_participant", out,
+                         [domain_id] { return provizio::dds::make_domain_participant(domain_id); });
     }
 
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_pointcloud2(
+    bool provizio_dds_contained_make_subscriber_pointcloud2(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_pointcloud2> on_message, provizio::on_message_context context)
+        provizio::on_message_function<provizio::contained_pointcloud2> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *const out)
     {
-        return provizio::dds::make_subscriber<sensor_msgs::msg::PointCloud2PubSubType>(
-            std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
-            [context, on_message](const sensor_msgs::msg::PointCloud2 &message) {
-                return on_message(context, provizio::to_contained_pointcloud2(message));
-            });
+        return make_into("provizio_dds_contained_make_subscriber_pointcloud2", out, [&] {
+            return provizio::dds::make_subscriber<sensor_msgs::msg::PointCloud2PubSubType>(
+                std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
+                [context, on_message](const sensor_msgs::msg::PointCloud2 &message) {
+                    return on_message(context, provizio::to_contained_pointcloud2(message));
+                });
+        });
     }
 
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_odometry(
+    bool provizio_dds_contained_make_subscriber_odometry(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_odometry> on_message, provizio::on_message_context context)
+        provizio::on_message_function<provizio::contained_odometry> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *const out)
     {
-        return provizio::dds::make_subscriber<nav_msgs::msg::OdometryPubSubType>(
-            std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
-            [context, on_message](const nav_msgs::msg::Odometry &message) {
-                return on_message(context, provizio::to_contained_odometry(message));
-            });
+        return make_into("provizio_dds_contained_make_subscriber_odometry", out, [&] {
+            return provizio::dds::make_subscriber<nav_msgs::msg::OdometryPubSubType>(
+                std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
+                [context, on_message](const nav_msgs::msg::Odometry &message) {
+                    return on_message(context, provizio::to_contained_odometry(message));
+                });
+        });
     }
 
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_image(
+    bool provizio_dds_contained_make_subscriber_image(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_image> on_message, provizio::on_message_context context)
+        provizio::on_message_function<provizio::contained_image> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *const out)
     {
-        return provizio::dds::make_subscriber<sensor_msgs::msg::ImagePubSubType>(
-            std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
-            [context, on_message](const sensor_msgs::msg::Image &message) {
-                return on_message(context, provizio::to_contained_image(message));
-            });
+        return make_into("provizio_dds_contained_make_subscriber_image", out, [&] {
+            return provizio::dds::make_subscriber<sensor_msgs::msg::ImagePubSubType>(
+                std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
+                [context, on_message](const sensor_msgs::msg::Image &message) {
+                    return on_message(context, provizio::to_contained_image(message));
+                });
+        });
     }
 
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_polygon_instance_stamped(
+    bool provizio_dds_contained_make_subscriber_polygon_instance_stamped(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
         provizio::on_message_function<provizio::contained_polygon_instance_stamped> on_message,
-        provizio::on_message_context context)
+        provizio::on_message_context context, std::shared_ptr<void> *const out)
     {
-        return provizio::dds::make_subscriber<geometry_msgs::msg::PolygonInstanceStampedPubSubType>(
-            std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
-            [context, on_message](const geometry_msgs::msg::PolygonInstanceStamped &message) {
-                return on_message(context, provizio::to_contained_polygon_instance_stamped(message));
-            });
+        return make_into("provizio_dds_contained_make_subscriber_polygon_instance_stamped", out, [&] {
+            return provizio::dds::make_subscriber<geometry_msgs::msg::PolygonInstanceStampedPubSubType>(
+                std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
+                [context, on_message](const geometry_msgs::msg::PolygonInstanceStamped &message) {
+                    return on_message(context, provizio::to_contained_polygon_instance_stamped(message));
+                });
+        });
     }
 
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_radar_info(
+    bool provizio_dds_contained_make_subscriber_radar_info(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_radar_info> on_message, provizio::on_message_context context)
+        provizio::on_message_function<provizio::contained_radar_info> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *const out)
     {
-        return provizio::dds::make_subscriber<provizio::msg::radar_infoPubSubType>(
-            std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
-            [context, on_message](const provizio::msg::radar_info &message) {
-                return on_message(context, provizio::to_contained_radar_info(message));
-            });
+        return make_into("provizio_dds_contained_make_subscriber_radar_info", out, [&] {
+            return provizio::dds::make_subscriber<provizio::msg::radar_infoPubSubType>(
+                std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant), topic_name,
+                [context, on_message](const provizio::msg::radar_info &message) {
+                    return on_message(context, provizio::to_contained_radar_info(message));
+                });
+        });
     }
 
-    std::shared_ptr<void> provizio_dds_contained_make_service_client_set_radar_range(
-        const std::shared_ptr<void> &domain_participant, const char *const service_name)
+    bool provizio_dds_contained_make_service_client_set_radar_range(const std::shared_ptr<void> &domain_participant,
+                                                                    const char *const service_name,
+                                                                    std::shared_ptr<void> *const out)
     {
         // service_name arrives as a C string (not std::string) for the same reason the request/response
         // payloads do: this is the extern "C" boundary of a dlmopen'd library, and the std::string is
         // constructed here, inside the contained runtime that will also destroy it.
-        return provizio::dds::make_service_client<provizio::srv::set_radar_range_RequestPubSubType,
-                                                  provizio::srv::set_radar_range_ResponsePubSubType>(
-            std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant),
-            std::string{service_name != nullptr ? service_name : ""});
+        return make_into("provizio_dds_contained_make_service_client_set_radar_range", out, [&] {
+            return provizio::dds::make_service_client<provizio::srv::set_radar_range_RequestPubSubType,
+                                                      provizio::srv::set_radar_range_ResponsePubSubType>(
+                std::static_pointer_cast<provizio::dds::DomainParticipant>(domain_participant),
+                std::string{service_name != nullptr ? service_name : ""});
+        });
     }
 
     provizio::contained_set_radar_range_status provizio_dds_contained_request_set_radar_range(

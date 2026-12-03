@@ -32,29 +32,38 @@ namespace provizio
 
 extern "C"
 {
-    std::shared_ptr<void> provizio_dds_contained_make_domain_participant(std::uint32_t domain_id);
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_pointcloud2(
+    // The make_* functions hand what they make back through their last parameter, out, rather than return it:
+    // these functions have C linkage only so that dlsym finds them by their unmangled names, and a function
+    // with C linkage can't return a C++ class such as std::shared_ptr. Each returns true when it has stored
+    // the result in *out. It returns false, leaving *out as it was, if out is null or making the result
+    // threw: no exception may escape this library, as it would have to unwind across the dlmopen boundary.
+    bool provizio_dds_contained_make_domain_participant(std::uint32_t domain_id, std::shared_ptr<void> *out);
+    bool provizio_dds_contained_make_subscriber_pointcloud2(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_pointcloud2> on_message,
-        provizio::on_message_context context);
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_odometry(
+        provizio::on_message_function<provizio::contained_pointcloud2> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *out);
+    bool provizio_dds_contained_make_subscriber_odometry(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_odometry> on_message, provizio::on_message_context context);
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_image(
+        provizio::on_message_function<provizio::contained_odometry> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *out);
+    bool provizio_dds_contained_make_subscriber_image(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_image> on_message, provizio::on_message_context context);
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_polygon_instance_stamped(
+        provizio::on_message_function<provizio::contained_image> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *out);
+    bool provizio_dds_contained_make_subscriber_polygon_instance_stamped(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
         provizio::on_message_function<provizio::contained_polygon_instance_stamped> on_message,
-        provizio::on_message_context context);
-    std::shared_ptr<void> provizio_dds_contained_make_subscriber_radar_info(
+        provizio::on_message_context context, std::shared_ptr<void> *out);
+    bool provizio_dds_contained_make_subscriber_radar_info(
         const std::shared_ptr<void> &domain_participant, const std::string &topic_name,
-        provizio::on_message_function<provizio::contained_radar_info> on_message, provizio::on_message_context context);
+        provizio::on_message_function<provizio::contained_radar_info> on_message, provizio::on_message_context context,
+        std::shared_ptr<void> *out);
     // Creates a persistent request/response client for the "provizio_set_radar_range" service. The
     // request/response DDS topics are inferred from service_name (rq/<service_name>Request,
     // rr/<service_name>Reply).
-    std::shared_ptr<void> provizio_dds_contained_make_service_client_set_radar_range(
-        const std::shared_ptr<void> &domain_participant, const char *service_name);
+    bool provizio_dds_contained_make_service_client_set_radar_range(const std::shared_ptr<void> &domain_participant,
+                                                                    const char *service_name,
+                                                                    std::shared_ptr<void> *out);
     // Issues a single set_radar_range request and waits (up to timeout_ns, polling should_stop so the
     // caller can interrupt on shutdown) for the radar's response. On contained_set_radar_range_status::ok
     // the out_* parameters are populated with the radar's response.

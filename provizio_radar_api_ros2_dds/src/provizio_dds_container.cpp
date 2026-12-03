@@ -20,6 +20,8 @@
 #include <link.h>
 #include <mutex>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 #ifndef _GNU_SOURCE
 // To make sure dlmopen is available
@@ -110,6 +112,23 @@ namespace provizio
                 throw std::runtime_error{std::string{"Failed to load "} + provizio_dds_contained_lib};
             }
         }
+
+        // Calls one of the contained make_* functions, which hands what it makes back through its last
+        // parameter, and reports a failure by returning false rather than by throwing (see
+        // provizio_dds_contained.h). The failure is thrown here instead, on this side of the dlmopen boundary.
+        template <typename function_type, typename... argument_types>
+        std::shared_ptr<void> make_contained(const char *const caller_name, function_type *const function,
+                                             argument_types &&...arguments)
+        {
+            std::shared_ptr<void> result;
+            if (!(*function)(std::forward<argument_types>(arguments)..., &result))
+            {
+                throw std::runtime_error{std::string{caller_name} +
+                                         " failed in the contained library (see its output for the reason)"};
+            }
+
+            return result;
+        }
     }  // namespace
 
 #define GET_CONTAINED_FUNCTION(function_name, function_var) /*NOLINT: macro is required here*/                         \
@@ -119,7 +138,7 @@ namespace provizio
     std::shared_ptr<void> make_dds_domain_participant(const uint32_t domain_id)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_domain_participant, the_function);
-        return (*the_function)(domain_id);
+        return make_contained("make_dds_domain_participant", the_function, domain_id);
     }
 
     std::shared_ptr<void> make_dds_subscriber_pointcloud2(
@@ -127,7 +146,8 @@ namespace provizio
         on_message_function<provizio::contained_pointcloud2> on_message, on_message_context context)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_subscriber_pointcloud2, the_function);
-        return (*the_function)(domain_participant, topic_name, on_message, context);
+        return make_contained("make_dds_subscriber_pointcloud2", the_function, domain_participant, topic_name,
+                              on_message, context);
     }
 
     std::shared_ptr<void> make_dds_subscriber_odometry(const std::shared_ptr<void> &domain_participant,
@@ -136,7 +156,8 @@ namespace provizio
                                                        on_message_context context)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_subscriber_odometry, the_function);
-        return (*the_function)(domain_participant, topic_name, on_message, context);
+        return make_contained("make_dds_subscriber_odometry", the_function, domain_participant, topic_name, on_message,
+                              context);
     }
 
     std::shared_ptr<void> make_dds_subscriber_image(const std::shared_ptr<void> &domain_participant,
@@ -145,7 +166,8 @@ namespace provizio
                                                     on_message_context context)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_subscriber_image, the_function);
-        return (*the_function)(domain_participant, topic_name, on_message, context);
+        return make_contained("make_dds_subscriber_image", the_function, domain_participant, topic_name, on_message,
+                              context);
     }
 
     std::shared_ptr<void> make_dds_subscriber_polygon_instance_stamped(
@@ -153,7 +175,8 @@ namespace provizio
         on_message_function<provizio::contained_polygon_instance_stamped> on_message, on_message_context context)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_subscriber_polygon_instance_stamped, the_function);
-        return (*the_function)(domain_participant, topic_name, on_message, context);
+        return make_contained("make_dds_subscriber_polygon_instance_stamped", the_function, domain_participant,
+                              topic_name, on_message, context);
     }
 
     std::shared_ptr<void> make_dds_subscriber_radar_info(const std::shared_ptr<void> &domain_participant,
@@ -162,14 +185,16 @@ namespace provizio
                                                          on_message_context context)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_subscriber_radar_info, the_function);
-        return (*the_function)(domain_participant, topic_name, on_message, context);
+        return make_contained("make_dds_subscriber_radar_info", the_function, domain_participant, topic_name,
+                              on_message, context);
     }
 
     std::shared_ptr<void> make_dds_service_client_set_radar_range(const std::shared_ptr<void> &domain_participant,
                                                                   const std::string &service_name)
     {
         GET_CONTAINED_FUNCTION(provizio_dds_contained_make_service_client_set_radar_range, the_function);
-        return (*the_function)(domain_participant, service_name.c_str());
+        return make_contained("make_dds_service_client_set_radar_range", the_function, domain_participant,
+                              service_name.c_str());
     }
 
     contained_set_radar_range_status dds_request_set_radar_range(const std::shared_ptr<void> &service_client,
