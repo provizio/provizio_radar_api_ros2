@@ -77,35 +77,39 @@ namespace provizio
         constexpr std::ptrdiff_t max_octet_digits = 3;
         constexpr unsigned max_octet = 255;
 
-        const char *it = address.data();
-        const char *const end = it + address.size();
+        // Walked by index rather than by advancing a pointer, so every position is one of the string's own.
+        // std::from_chars still needs pointers, taken from those positions: address[address.size()] is the
+        // string's terminating null, which makes its address the end of the characters.
+        const char *const end = &address[address.size()];
+        std::size_t position = 0;
         for (int octet_index = 0; octet_index < num_octets; ++octet_index)
         {
             if (octet_index > 0)
             {
-                if (it == end || *it != '.')
+                if (position == address.size() || address[position] != '.')
                 {
                     return false;
                 }
-                ++it;
+                ++position;
             }
 
+            const char *const octet_begin = &address[position];
             unsigned octet = 0;
-            const auto [octet_end, error] = std::from_chars(it, end, octet);
-            const auto num_digits = octet_end - it;
-            if (error != std::errc{} || num_digits > max_octet_digits || (num_digits > 1 && *it == '0') ||
+            const auto [octet_end, error] = std::from_chars(octet_begin, end, octet);
+            const auto num_digits = octet_end - octet_begin;
+            if (error != std::errc{} || num_digits > max_octet_digits || (num_digits > 1 && *octet_begin == '0') ||
                 octet > max_octet)
             {
                 return false;
             }
-            it = octet_end;
+            position += static_cast<std::size_t>(num_digits);
         }
-        return it == end;
+        return position == address.size();
     }
 
     void make_sure_sockets_initialized()
     {
-        static struct sockets_initialization_guard
+        static const struct sockets_initialization_guard
         {
             sockets_initialization_guard()
             {
@@ -116,6 +120,12 @@ namespace provizio
             {
                 provizio_sockets_deinitialize();
             }
+
+            // Non-copyable and non-movable: each copy would deinitialize the sockets once more
+            sockets_initialization_guard(const sockets_initialization_guard &) = delete;
+            sockets_initialization_guard(sockets_initialization_guard &&) = delete;
+            sockets_initialization_guard &operator=(const sockets_initialization_guard &) = delete;
+            sockets_initialization_guard &operator=(sockets_initialization_guard &&) = delete;
         } guard;
         (void)guard;
     }
@@ -205,8 +215,10 @@ namespace provizio
             return provizio_radar_position_unknown;
         }
 
-        const char *const first = frame_id.data() + frame_id_prefix.length();
-        const char *const last = frame_id.data() + frame_id.size();
+        // Pointers for std::from_chars, taken from positions within the string (see is_ipv4_address). The
+        // prefix check above guarantees frame_id is at least as long as the prefix.
+        const char *const first = &frame_id[frame_id_prefix.length()];
+        const char *const last = &frame_id[frame_id.size()];
         std::uint32_t position_id = 0;
         const auto parsed = std::from_chars(first, last, position_id);
         if (parsed.ec != std::errc{} || parsed.ptr != last || position_id >= std::numeric_limits<std::uint16_t>::max())
@@ -322,9 +334,16 @@ namespace provizio
         // is_dense promises consumers that every value is finite. A radar can send NaN for a field it doesn't
         // provide (ground_relative_radial_velocity, say), so it's earned per frame rather than assumed.
         bool all_entities_finite = true;
-        for (std::uint16_t i = 0; i < num_entities; ++i)
+        // A range-for rather than an index into radar_entities[], so the loop can't leave the array whatever
+        // num_entities is; it stops at num_entities all the same.
+        std::size_t entity_index = 0;
+        for (const provizio_radar_entity &source : entities_frame.radar_entities)
         {
-            const provizio_radar_entity &source = entities_frame.radar_entities[i];
+            if (entity_index == num_entities)
+            {
+                break;
+            }
+
             ros2_radar_entity entity{};
             entity.entity_id = source.entity_id;
             entity.entity_class = source.entity_class;
@@ -345,7 +364,8 @@ namespace provizio
                                   finite(entity.ground_relative_radial_velocity) &&
                                   std::all_of(entity.orientation.begin(), entity.orientation.end(), finite) &&
                                   std::all_of(entity.size.begin(), entity.size.end(), finite);
-            std::memcpy(result.data.data() + static_cast<std::size_t>(i) * result.point_step, &entity, sizeof(entity));
+            std::memcpy(&result.data[entity_index * result.point_step], &entity, sizeof(entity));
+            ++entity_index;
         }
         result.row_step = static_cast<decltype(result.row_step)>(result.data.size());
         result.is_dense = all_entities_finite;
