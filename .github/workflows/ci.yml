@@ -4,12 +4,18 @@ on:
   workflow_dispatch:
   pull_request:
 
+# Read-only unless a job asks for more, whatever the repository's default token permissions are
+permissions:
+  contents: read
+
 jobs:
   check-license-headers:
     name: Check license headers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: .github/workflows/check_license_headers.sh
 
   test:
@@ -32,7 +38,10 @@ jobs:
         # run with Docker access, i.e. root, on a machine that later trusted runs reuse. So any PR whose
         # head isn't this repository gets the GitHub-hosted half of the matrix only. Compared by name
         # rather than by head.repo.fork, which is null - and so would let a run through - once the fork
-        # has been deleted.
+        # has been deleted. This is no security boundary though: a pull_request run uses the PR's own
+        # copy of this workflow, which a fork can change to target any runner. That's up to fork PR runs
+        # requiring approval (never to be given to one changing .github/ unreviewed) and to the runner
+        # group's settings.
         runner: ${{fromJSON(github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["ubuntu-latest", "jetson-20.04"]')}}
         ros: [humble, iron, jazzy, kilted, lyrical]
         ros_rmw: [rmw_fastrtps_cpp, rmw_cyclonedds_cpp]
@@ -51,10 +60,12 @@ jobs:
       # actually used and raises a workflow warning when it falls back, so a mirror that is broken or
       # misconfigured shows up as a warning on every job rather than passing silently.
       BASE_IMAGE_FALLBACK_REPO: ros
-      GHCR_USER: ${{github.actor}}
-      GHCR_TOKEN: ${{secrets.GITHUB_TOKEN}}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole checkout, .git included, is copied into the test image, so the token must not be
+          # left in .git/config. Nothing later in the job fetches.
+          persist-credentials: false
       - name: Keep Docker credentials in the job's own directory
         # Not the runner user's ~/.docker, which on the self-hosted runner outlives the job and may be
         # shared by several runner instances: the GHCR token would sit there for whatever runs next, and
@@ -67,6 +78,11 @@ jobs:
       - name: Log in to GHCR
         # Not fatal: if GHCR or the token is the problem, test.sh's Docker Hub fallback is what should
         # handle it, and a failed step here would end the job before it got the chance
+        # The token goes in this step's environment only, not the job's, so test.sh and everything it
+        # runs don't have it. Pulls later in the job use the credential docker login stores instead.
+        env:
+          GHCR_USER: ${{github.actor}}
+          GHCR_TOKEN: ${{secrets.GITHUB_TOKEN}}
         run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin || echo "::warning::GHCR login failed, the base image may come from the Docker Hub fallback"
       - run: .github/workflows/test.sh ${{matrix.ros}} ${{matrix.cc}} ${{matrix.api}} ${{matrix.build_type}} ${{matrix.ros_rmw}} ${STATIC_ANALYSIS}
       - name: Docker Cleanup
