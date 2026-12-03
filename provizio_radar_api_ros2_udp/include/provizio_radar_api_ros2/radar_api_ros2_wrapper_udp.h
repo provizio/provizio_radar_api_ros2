@@ -109,6 +109,7 @@ namespace provizio
     std::int8_t udp_api_radar_range_to_ros2_range(provizio_radar_range udp_api_radar_range);
     provizio_radar_range ros2_range_to_udp_api_radar_range(std::int8_t ros2_radar_range);
     bool radar_point_is_finite(const provizio_radar_point &point);
+    bool is_ipv4_address(const std::string &address);
     sensor_msgs::msg::PointCloud2 to_ros2_radar_entities(const std_msgs::msg::Header &header,
                                                          const provizio_radar_entities_frame &entities_frame);
 
@@ -570,6 +571,17 @@ namespace provizio
         }
 
         const auto set_range_ip_address = node.get_parameter(set_range_ip_address_param).as_string();
+
+        // The core API parses the address with inet_addr(), which turns anything malformed into INADDR_NONE,
+        // i.e. 255.255.255.255 - broadcast. A typo in the parameter would then send the request to every
+        // radar on the network instead of failing it.
+        if (!set_range_ip_address.empty() && !is_ipv4_address(set_range_ip_address))
+        {
+            response->success = false;
+            response->actual_range = get_current_radar_range(position_id);
+            response->error_message = set_range_ip_address_param + " is not an IPv4 address in dotted decimal notation";
+            return;
+        }
 
         // Re-read rather than reuse the value validated in activate(): the parameter is settable at
         // runtime, so it may have changed since. A bad value fails the request instead of being cast into

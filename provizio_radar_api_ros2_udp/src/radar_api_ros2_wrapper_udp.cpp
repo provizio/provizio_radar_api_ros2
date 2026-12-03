@@ -66,6 +66,43 @@ namespace provizio
                       "ros2_radar_entity point_step must be a multiple of 4 bytes for aligned float access");
     } // namespace
 
+    bool is_ipv4_address(const std::string &address)
+    {
+        // Four dot-separated decimal octets of up to 3 digits each, with no leading zeros, as inet_pton(AF_INET)
+        // accepts. Leading zeros are refused because inet_addr(), which the core API parses the address with,
+        // reads them as octal: "010" would be octet 8, not the 10 it reads as here. Parsed here
+        // rather than by inet_pton, which Windows declares only from Vista's _WIN32_WINNT on, while the core
+        // API's socket.h defaults _WIN32_WINNT to XP's.
+        constexpr int num_octets = 4;
+        constexpr std::ptrdiff_t max_octet_digits = 3;
+        constexpr unsigned max_octet = 255;
+
+        const char *it = address.data();
+        const char *const end = it + address.size();
+        for (int octet_index = 0; octet_index < num_octets; ++octet_index)
+        {
+            if (octet_index > 0)
+            {
+                if (it == end || *it != '.')
+                {
+                    return false;
+                }
+                ++it;
+            }
+
+            unsigned octet = 0;
+            const auto [octet_end, error] = std::from_chars(it, end, octet);
+            const auto num_digits = octet_end - it;
+            if (error != std::errc{} || num_digits > max_octet_digits || (num_digits > 1 && *it == '0') ||
+                octet > max_octet)
+            {
+                return false;
+            }
+            it = octet_end;
+        }
+        return it == end;
+    }
+
     void make_sure_sockets_initialized()
     {
         static struct sockets_initialization_guard
