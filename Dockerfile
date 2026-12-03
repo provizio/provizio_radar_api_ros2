@@ -28,6 +28,12 @@ ARG BASE_IMAGE_REPO=ros
 
 FROM ${BASE_IMAGE_REPO}:${ROS_DISTRO}
 
+# An ARG declared before FROM is visible to FROM lines only, so these two are declared again for the
+# build stage to see them (taking the defaults above). Without that both read as empty here: every
+# job built with gcc and with no static analysis, whatever its CC and STATIC_ANALYSIS said.
+ARG CC
+ARG STATIC_ANALYSIS
+
 ENV DEBIAN_FRONTEND=noninteractive
 ENV WORKSPACE_DIR=/opt/test_workspace
 ENV PROJECT_DIR=${WORKSPACE_DIR}/src/provizio_radar_api_ros2
