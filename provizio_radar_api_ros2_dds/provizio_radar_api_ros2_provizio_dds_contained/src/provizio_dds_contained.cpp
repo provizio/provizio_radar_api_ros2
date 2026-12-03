@@ -36,6 +36,8 @@
 
 #include "provizio_dds_contained_types_dds_conversion.h"
 
+// NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+// which flags the static alternative, so no internal helper can satisfy both
 namespace
 {
     // Stores what make() returns in *out, for one of the make_* functions below to hand back (see
@@ -66,6 +68,7 @@ namespace
         return false;
     }
 }  // namespace
+// NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
 extern "C"
 {

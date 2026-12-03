@@ -35,6 +35,8 @@
 
 namespace provizio
 {
+    // NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+    // which flags the static alternative, so no internal helper can satisfy both
     namespace
     {
         constexpr const char *provizio_dds_contained_lib = "libprovizio_radar_api_ros2_provizio_dds_contained.so";
@@ -131,6 +133,7 @@ namespace provizio
             return result;
         }
     }  // namespace
+    // NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
 #define GET_CONTAINED_FUNCTION(function_name, function_var) /*NOLINT: macro is required here*/                         \
     using function_type = decltype(function_name);                                                                     \

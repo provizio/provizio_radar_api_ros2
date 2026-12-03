@@ -16,6 +16,8 @@
 
 namespace provizio
 {
+    // NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+    // which flags the static alternative, so no internal helper can satisfy both
     namespace
     {
         bool detect_host_big_endian()
@@ -33,6 +35,7 @@ namespace provizio
             return testint.as_bytes[0] == test_byte;  // NOLINT: Has to be that way for the check to work correctly
         }
     }  // namespace
+    // NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
     // NOLINTBEGIN: These global constants don't throw on construction
     const std::string default_frame_id{};

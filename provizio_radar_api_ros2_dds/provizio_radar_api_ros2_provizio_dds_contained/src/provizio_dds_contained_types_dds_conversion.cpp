@@ -21,6 +21,8 @@
 
 namespace provizio
 {
+    // NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+    // which flags the static alternative, so no internal helper can satisfy both
     namespace
     {
         // provizio_dds_idls radar_info carries ranges as uint32 (SHORT=0..HYPER_LONG=4, UNKNOWN=65535),
@@ -166,6 +168,7 @@ namespace provizio
             return result;
         }
     }  // namespace
+    // NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
     provizio::contained_pointcloud2 to_contained_pointcloud2(const sensor_msgs::msg::PointCloud2 &message)
     {

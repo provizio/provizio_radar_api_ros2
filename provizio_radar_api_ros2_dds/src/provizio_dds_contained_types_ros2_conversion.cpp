@@ -21,6 +21,8 @@
 
 namespace provizio
 {
+    // NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+    // which flags the static alternative, so no internal helper can satisfy both
     namespace
     {
         const std::string snr_field_name = "signal_to_noise_ratio";  // NOLINT: Never throws
@@ -186,6 +188,7 @@ namespace provizio
         }
 #endif
     }  // namespace
+    // NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
     sensor_msgs::msg::PointCloud2 to_ros2_pointcloud2(provizio::contained_pointcloud2 message,
                                                       const float snr_threshold)
