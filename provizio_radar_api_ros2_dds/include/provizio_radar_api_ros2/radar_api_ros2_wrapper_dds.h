@@ -105,6 +105,7 @@ namespace provizio
         void on_set_radar_range_request(
             const std::shared_ptr<provizio_radar_api_ros2::srv::SetRadarRange::Request> request,
             std::shared_ptr<provizio_radar_api_ros2::srv::SetRadarRange::Response> response);
+        void replace_set_radar_range_client(const std::shared_ptr<void> &unanswered_client);
         bool filter_by_frame_id(const std::string &message_frame_id);
 
         // Variables
@@ -673,6 +674,11 @@ namespace provizio
             return;
         }
 
+        if (status != provizio::contained_set_radar_range_status::ok)
+        {
+            replace_set_radar_range_client(client);
+        }
+
         // Whatever the outcome, the request may have reached radars - a timed-out one may still be acted on
         // later - so radar_info received before now no longer vouches for the quick-set. See
         // radar_range_cache.
@@ -728,6 +734,39 @@ namespace provizio
             RCLCPP_WARN(node.get_logger(), "Failed to change the radar range of %s to %d. The radar range stays %d.",
                         frame_id.c_str(), static_cast<int>(request->target_range),
                         static_cast<int>(response->actual_range));
+        }
+    }
+
+    // A request that got no response may still be waiting inside the client to be sent. provizio_dds holds back
+    // a request issued before the client has matched a radar's service, and sends it once one matches - which
+    // can be hours after the request was answered "Timed out", changing the range of a radar nobody is waiting
+    // on any more. Destroying the client fails the requests it still holds rather than sending them, so the
+    // client a request went unanswered on is swapped for a new one. If that client had sent the request after
+    // all, the swap costs only its readiness: the next request waits for the new one to match.
+    //
+    // The old client is destroyed once the last request holding a copy of it returns.
+    template <typename node_t>
+    void radar_api_ros2_wrapper_dds<node_t>::replace_set_radar_range_client(
+        const std::shared_ptr<void> &unanswered_client)
+    {
+        std::lock_guard<std::mutex> lock{dds_set_radar_range_client_mutex};
+        if (dds_set_radar_range_client != unanswered_client)
+        {
+            // deactivate() has reset it (dds_domain_participant may then be gone too), or a concurrent request
+            // has replaced it already
+            return;
+        }
+
+        try
+        {
+            dds_set_radar_range_client =
+                make_dds_service_client_set_radar_range(dds_domain_participant, set_radar_range_dds_service_name);
+        }
+        catch (const std::exception &exception)
+        {
+            // Keeping the old client is no worse than before the swap was attempted, and a service callback
+            // mustn't throw: rclcpp doesn't catch it, so the node would std::terminate
+            RCLCPP_ERROR(node.get_logger(), "Failed to replace the set_radar_range client: %s", exception.what());
         }
     }
 
