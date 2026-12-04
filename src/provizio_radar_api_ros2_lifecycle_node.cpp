@@ -39,7 +39,7 @@ namespace provizio
                 return CallbackReturn::FAILURE;
             }
 
-            assert(!is_active); // It can't be active if there is no api_wrapper
+            assert(!is_active);  // It can't be active if there is no api_wrapper
 
             api_wrapper = std::make_unique<radar_api_ros2_wrapper<rclcpp_lifecycle::LifecycleNode>>(*this, executor);
             RCLCPP_INFO(get_logger(), "provizio_radar_api_ros2_lifecycle_node configured");
@@ -127,7 +127,7 @@ namespace provizio
         std::unique_ptr<radar_api_ros2_wrapper<rclcpp_lifecycle::LifecycleNode>> api_wrapper;
         bool is_active = false;
     };
-} // namespace provizio
+}  // namespace provizio
 
 int main(int argc, char *argv[])
 {

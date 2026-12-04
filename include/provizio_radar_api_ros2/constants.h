@@ -48,6 +48,6 @@ namespace provizio
     extern const std::string snr_threshold_param;
     extern const rclcpp::QoS default_ros2_qos;
     extern const bool is_host_big_endian;
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_CONSTANTS
+#endif  // PROVIZIO_RADAR_API_ROS2_CONSTANTS

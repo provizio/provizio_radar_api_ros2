@@ -20,6 +20,6 @@
 namespace provizio
 {
     template <typename node_t> using radar_api_ros2_wrapper = radar_api_ros2_wrapper_udp<node_t>;
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER
+#endif  // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER

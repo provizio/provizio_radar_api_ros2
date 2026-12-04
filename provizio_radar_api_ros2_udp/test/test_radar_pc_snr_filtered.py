@@ -55,6 +55,9 @@ class TestNode(test_framework.Node):
 
         self.check_age(msg.header, MAX_MESSAGE_AGE)
 
+        # Only points that pass the filter count: the one that does has a NaN ground_relative_radial_velocity,
+        # and an empty cloud is trivially dense
+        self.check_value("is_dense", msg.is_dense, snr_threshold > MAX_SNR)
         points = test_framework.read_points_list(msg)
         self.check_value(
             "points",

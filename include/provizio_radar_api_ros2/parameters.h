@@ -30,6 +30,6 @@ namespace provizio
         node.declare_parameter(radar_info_ros2_topic_name_param, default_radar_info_ros2_topic_name);
         node.declare_parameter(set_radar_range_ros2_service_name_param, default_set_radar_range_ros2_service_name);
     }
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_PARAMETERS
+#endif  // PROVIZIO_RADAR_API_ROS2_PARAMETERS

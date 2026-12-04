@@ -21,4 +21,4 @@
 // geometry_msgs/msg/polygon_instance_stamped
 #define PROVIZIO_POLYGON_INSTANCE_AVAILABLE RCLCPP_VERSION_GTE(28, 0, 0)
 
-#endif // PROVIZIO_RADAR_API_ROS2_FEATURES
+#endif  // PROVIZIO_RADAR_API_ROS2_FEATURES

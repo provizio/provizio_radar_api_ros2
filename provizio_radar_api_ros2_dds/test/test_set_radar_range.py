@@ -21,7 +21,10 @@ import threading
 import time
 
 DDS_DOMAIN_ID = 26
-TIMEOUT_SEC = 2.0
+# Generous enough for a fast set-range round-trip: the "quick-set" short-circuit relies on the radar_info
+# cache being warm, which can lag node startup by a second or two on slower RMWs/runners; until then the
+# request does a full (still quick) request/response round-trip, which must not spuriously time out.
+TIMEOUT_SEC = 10.0
 TIMEOUT_SEC_LONG = 38.0  # As failure to set a range takes 30 seconds
 TOTAL_TEST_TIMEOUT = (
     TIMEOUT_SEC_LONG * 5
@@ -35,6 +38,24 @@ SET_RANGE_OK_FAST = RadarInfo.SHORT_RANGE
 SET_RANGE_OK_SLOW = RadarInfo.LONG_RANGE
 SET_RANGE_FAIL = RadarInfo.ULTRA_LONG_RANGE
 SET_RANGE_DROP = RadarInfo.HYPER_LONG_RANGE
+# Not settable: UNKNOWN_RANGE (what the wrapper reports before it knows the radar's range) and one past
+# the last range constant
+INVALID_RANGES = [RadarInfo.UNKNOWN_RANGE, RadarInfo.HYPER_LONG_RANGE + 1]
+# Comfortably longer than the synthetic radar's SET_RANGE_STALE_REPORT_TIME (0.8 s)
+STALE_REPORT_WAIT_SEC = 1.5
+# The frame the synthetic radar publishes its radar_info in
+RADAR_FRAME_ID = FRAME_ID
+# A frame no radar publishes, so the wrapper can't know its range: the cache returns UNKNOWN_RANGE for
+# it deterministically, not only in the moments before the radar's range is first learned
+UNSEEN_FRAME_ID = "test_set_radar_range_unseen_frame"
+# Ranges the synthetic radar reports as supported in its set_radar_range response
+EXPECTED_SUPPORTED_RANGES = [
+    RadarInfo.SHORT_RANGE,
+    RadarInfo.MEDIUM_RANGE,
+    RadarInfo.LONG_RANGE,
+    RadarInfo.ULTRA_LONG_RANGE,
+    RadarInfo.HYPER_LONG_RANGE,
+]
 
 
 def report(message):
@@ -55,6 +76,13 @@ class TestNode(test_framework.Node):
     def __init__(self):
         super().__init__(TEST_NAME)
         self.client = self.create_client(SetRadarRange, "/provizio/set_radar_range")
+        self.last_radar_info = None
+        self.radar_info_subscription = self.create_subscription(
+            RadarInfo,
+            "/provizio/radar_info",
+            self.on_radar_info,
+            qos_profile=self.qos_profile,
+        )
         self.start_thread = threading.Thread(target=self.start_tests)
         self.start_thread.start()
 
@@ -66,6 +94,10 @@ class TestNode(test_framework.Node):
                 f"{TEST_NAME}: Failed to join the tests thread",
                 flush=True,
             )
+
+    def on_radar_info(self, msg):
+        if msg.header.frame_id == RADAR_FRAME_ID:
+            self.last_radar_info = msg
 
     def fail_with_message(self, error_message):
         print(
@@ -81,19 +113,49 @@ class TestNode(test_framework.Node):
     def got_response(self):
         report(f"Response received in {time.time() - self.request_time} sec")
 
+    def check_response(
+        self, response, expected_range, expected_success, expected_supported_ranges=None
+    ):
+        # Returns whether the response matched, so callers can short-circuit instead of counting a
+        # failed check as a successful message (matching the UDP twin of this test).
+        if not self.check_value(
+            "response.actual_range", response.actual_range, expected_range
+        ):
+            return False
+        if not self.check_value("response.success", response.success, expected_success):
+            return False
+        if expected_success:
+            if not self.check_value(
+                "response.error_message (empty on success)", response.error_message, ""
+            ):
+                return False
+        elif not response.error_message:
+            self.fail_with_message("Expected a non-empty error_message on failure")
+            return False
+        if expected_supported_ranges is not None:
+            if not self.check_value(
+                "response.supported_ranges",
+                list(response.supported_ranges),
+                expected_supported_ranges,
+            ):
+                return False
+        return True
+
     def start_tests(self):
         for i in range(WAIT_FOR_SERVICE_RETRIES):
             if self.client.wait_for_service(WAIT_FOR_SERVICE_TIMEOUT):
                 report("Service available, starting tests...")
                 try:
                     if (
-                        self.test_same_range()
+                        self.test_invalid_ranges()
+                        and self.test_same_range()
                         and self.test_same_range()  # Yep, the test is done twice to make sure the quick-set logic is applied
                         and self.test_ok_slow()
                         and self.test_ok_fast()
                         and self.test_fail()
                         and self.test_drop()
                         and self.test_concurrent_requests()
+                        and self.test_radar_reached_last_range()
                     ):
                         report("All good")
                         self.succeed()
@@ -103,6 +165,38 @@ class TestNode(test_framework.Node):
             else:
                 if i == WAIT_FOR_SERVICE_RETRIES - 1:
                     self.fail_with_message("Timeout waiting for the service")
+
+    def test_invalid_ranges(self):
+        # A target_range of UNKNOWN_RANGE must be refused rather than matched against a cache that doesn't
+        # know the radar's range yet and reported as set. Addressed to UNSEEN_FRAME_ID so the cache is
+        # certain to be in that state, at least in the run without a frame_id filter (with one, the node
+        # uses its own frame_id instead).
+        for target_range in INVALID_RANGES:
+            self.requesting(f"Setting invalid range {target_range}...")
+
+            request = SetRadarRange.Request()
+            request.header.frame_id = UNSEEN_FRAME_ID
+            request.target_range = target_range
+
+            response = result_with_timeout(self.client.call_async(request))
+            self.got_response()
+
+            # Refused without a round-trip, so actual_range is whatever the wrapper knows so far
+            if not self.check_value(
+                "response.actual_range",
+                response.actual_range,
+                [RadarInfo.UNKNOWN_RANGE, SET_RADAR_RANGE_START_RANGE],
+                multiple_options=True,
+            ):
+                return False
+            if not self.check_value("response.success", response.success, False):
+                return False
+            if not response.error_message:
+                self.fail_with_message("Expected a non-empty error_message on failure")
+                return False
+
+        self.successful_messages += 1
+        return True
 
     def test_same_range(self):
         self.requesting("Setting same range...")
@@ -114,9 +208,12 @@ class TestNode(test_framework.Node):
         response = result_with_timeout(self.client.call_async(request))
         self.got_response()
 
-        self.check_value(
-            "response.actual_range", response.actual_range, request.target_range
-        )
+        # This may be served via the wrapper's quick-set short-circuit (no round-trip), which doesn't
+        # populate supported_ranges, so only actual_range/success are checked here.
+        if not self.check_response(
+            response, request.target_range, expected_success=True
+        ):
+            return False
 
         self.successful_messages += 1
         return True
@@ -131,9 +228,13 @@ class TestNode(test_framework.Node):
         response = result_with_timeout(self.client.call_async(request))
         self.got_response()
 
-        self.check_value(
-            "response.actual_range", response.actual_range, request.target_range
-        )
+        if not self.check_response(
+            response,
+            request.target_range,
+            expected_success=True,
+            expected_supported_ranges=EXPECTED_SUPPORTED_RANGES,
+        ):
+            return False
 
         self.successful_messages += 1
         return True
@@ -150,9 +251,13 @@ class TestNode(test_framework.Node):
         )
         self.got_response()
 
-        self.check_value(
-            "response.actual_range", response.actual_range, request.target_range
-        )
+        if not self.check_response(
+            response,
+            request.target_range,
+            expected_success=True,
+            expected_supported_ranges=EXPECTED_SUPPORTED_RANGES,
+        ):
+            return False
 
         self.successful_messages += 1
         return True
@@ -171,9 +276,14 @@ class TestNode(test_framework.Node):
         )
         self.got_response()
 
-        self.check_value(
-            "response.actual_range", response.actual_range, previous_test_range
-        )
+        # The radar received the request and refused it, so it still reports its supported ranges.
+        if not self.check_response(
+            response,
+            previous_test_range,
+            expected_success=False,
+            expected_supported_ranges=EXPECTED_SUPPORTED_RANGES,
+        ):
+            return False
 
         self.successful_messages += 1
         return True
@@ -192,9 +302,12 @@ class TestNode(test_framework.Node):
         )
         self.got_response()
 
-        self.check_value(
-            "response.actual_range", response.actual_range, previous_test_range
-        )
+        # No response came back (dropped), so the wrapper reports the last known range with success=false
+        # and an error_message; supported_ranges stays empty (nothing was received to populate it).
+        if not self.check_response(
+            response, previous_test_range, expected_success=False
+        ):
+            return False
 
         self.successful_messages += 1
         return True
@@ -219,12 +332,46 @@ class TestNode(test_framework.Node):
         response2 = result_with_timeout(future2)
         self.got_response()
 
-        self.check_value(
-            "response1.actual_range", response1.actual_range, request1.target_range
-        )
-        self.check_value(
-            "response2.actual_range", response2.actual_range, request2.target_range
-        )
+        if not self.check_response(
+            response1, request1.target_range, expected_success=True
+        ):
+            return False
+        if not self.check_response(
+            response2, request2.target_range, expected_success=True
+        ):
+            return False
+
+        self.successful_messages += 1
+        return True
+
+    def test_radar_reached_last_range(self):
+        # test_concurrent_requests only checks what the node answered. This checks what the radar did. The
+        # second request asks for the range the radar was at before the first one. If the node answered it
+        # from a range cache that hadn't caught up with the first request yet, it reported success without
+        # the request ever reaching the radar, which then stays at the first request's range.
+        expected_range = SET_RANGE_OK_FAST
+        self.requesting(f"Checking the radar reports range {expected_range}...")
+
+        # Wait out the synthetic radar's stale reports first: right after a slow change it keeps reporting
+        # the previous range for a while, as a real radar's reports do, and the previous range is
+        # exactly the expected one here. Accepting the first report that matches would accept that
+        # stale one even when the radar never left the first request's range. So: wait past it, then
+        # take the next report as the radar's settled range.
+        time.sleep(STALE_REPORT_WAIT_SEC)
+        self.last_radar_info = None
+        deadline = time.time() + TIMEOUT_SEC
+        while self.last_radar_info is None and time.time() < deadline:
+            time.sleep(0.05)
+        self.got_response()
+
+        radar_info = self.last_radar_info
+        if radar_info is None:
+            self.fail_with_message("No radar_info received")
+            return False
+        if not self.check_value(
+            "radar_info.current_range", radar_info.current_range, expected_range
+        ):
+            return False
 
         self.successful_messages += 1
         return True

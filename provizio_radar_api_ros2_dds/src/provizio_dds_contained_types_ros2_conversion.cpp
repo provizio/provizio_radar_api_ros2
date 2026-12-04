@@ -21,9 +21,11 @@
 
 namespace provizio
 {
+    // NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+    // which flags the static alternative, so no internal helper can satisfy both
     namespace
     {
-        const std::string snr_field_name = "signal_to_noise_ratio"; // NOLINT: Never throws
+        const std::string snr_field_name = "signal_to_noise_ratio";  // NOLINT: Never throws
 
         builtin_interfaces::msg::Time to_ros2_time(const provizio::contained_time &stamp)
         {
@@ -35,7 +37,10 @@ namespace provizio
 
         provizio::contained_time to_contained_time(const builtin_interfaces::msg::Time &stamp)
         {
-            return {stamp.sec, stamp.nanosec};
+            provizio::contained_time result{};
+            result.sec = stamp.sec;
+            result.nanosec = stamp.nanosec;
+            return result;
         }
 
         std_msgs::msg::Header to_ros2_header(provizio::contained_header header)
@@ -48,10 +53,13 @@ namespace provizio
 
         provizio::contained_header to_contained_header(std_msgs::msg::Header header)
         {
-            return {std::move(header.frame_id), to_contained_time(header.stamp)};
+            provizio::contained_header result;
+            result.frame_id = std::move(header.frame_id);
+            result.stamp = to_contained_time(header.stamp);
+            return result;
         }
 
-        sensor_msgs::msg::PointField to_ros2_point_field(provizio::contained_point_field &&field)
+        sensor_msgs::msg::PointField to_ros2_point_field(provizio::contained_point_field field)
         {
             sensor_msgs::msg::PointField result;
             result.name = std::move(field.name);
@@ -129,15 +137,15 @@ namespace provizio
             if (value_byte_order_bigendian != is_host_big_endian)
             {
                 // Byte order needs to be reversed
-                std::uint32_t value_as_uint32_t; // NOLINT: Initialized right below
+                std::uint32_t value_as_uint32_t;  // NOLINT: Initialized right below
                 static_assert(sizeof(value_as_uint32_t) == sizeof(value), "uint32_t and float sizes mismatch!");
                 memcpy(&value_as_uint32_t, &value, sizeof(value_as_uint32_t));
 
                 // Clang-tidy has a number of complains regarding the expression below, but we really have to do a
                 // pretty non-standard thing here
                 value_as_uint32_t =
-                    ((value_as_uint32_t & 0xff000000) >> 24) | ((value_as_uint32_t & 0x00ff0000) >> 8) | // NOLINT
-                    ((value_as_uint32_t & 0x0000ff00) << 8) | ((value_as_uint32_t & 0x000000ff) << 24);  // NOLINT
+                    ((value_as_uint32_t & 0xff000000) >> 24) | ((value_as_uint32_t & 0x00ff0000) >> 8) |  // NOLINT
+                    ((value_as_uint32_t & 0x0000ff00) << 8) | ((value_as_uint32_t & 0x000000ff) << 24);   // NOLINT
 
                 memcpy(&value, &value_as_uint32_t, sizeof(value_as_uint32_t));
             }
@@ -153,11 +161,34 @@ namespace provizio
                 throw std::out_of_range{"offset is out of range of data"};
             }
 
-            float value; // NOLINT: Initialized right below
+            float value;  // NOLINT: Initialized right below
             std::memcpy(&value, &data[offset], sizeof(float));
             return get_float_host_byte_order(value, bigendian_data);
         }
-    } // namespace
+
+        geometry_msgs::msg::Polygon to_ros2_polygon(const provizio::contained_polygon &polygon)
+        {
+            geometry_msgs::msg::Polygon result;
+            result.points.reserve(polygon.points.size());
+            for (const auto &point : polygon.points)
+            {
+                result.points.push_back(to_ros2_vector3<geometry_msgs::msg::Point32>(point));
+            }
+            return result;
+        }
+
+#if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
+        geometry_msgs::msg::PolygonInstance to_ros2_polygon_instance(
+            const provizio::contained_polygon_instance &message)
+        {
+            geometry_msgs::msg::PolygonInstance result;
+            result.polygon = to_ros2_polygon(message.polygon);
+            result.id = message.id;
+            return result;
+        }
+#endif
+    }  // namespace
+    // NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
     sensor_msgs::msg::PointCloud2 to_ros2_pointcloud2(provizio::contained_pointcloud2 message,
                                                       const float snr_threshold)
@@ -194,7 +225,7 @@ namespace provizio
                 result.data.reserve(message.data.size());
                 for (std::size_t i = 0; i < message.width; ++i)
                 {
-                    if (get_float_from_buffer(message.data, i * message.point_step + snr_offset,
+                    if (get_float_from_buffer(message.data, (i * message.point_step) + snr_offset,
                                               message.is_bigendian) >= snr_threshold)
                     {
                         // Add this point
@@ -239,15 +270,6 @@ namespace provizio
         return result;
     }
 
-    geometry_msgs::msg::Polygon to_ros2_polygon(const provizio::contained_polygon &polygon)
-    {
-        geometry_msgs::msg::Polygon result;
-        result.points.reserve(polygon.points.size());
-        std::transform(polygon.points.begin(), polygon.points.end(), std::back_inserter(result.points),
-                       to_ros2_vector3<geometry_msgs::msg::Point32, provizio::contained_point32>);
-        return result;
-    }
-
     geometry_msgs::msg::PolygonStamped to_ros2_polygon_stamped(
         const provizio::contained_polygon_instance_stamped &message)
     {
@@ -258,14 +280,6 @@ namespace provizio
     }
 
 #if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
-    geometry_msgs::msg::PolygonInstance to_ros2_polygon_instance(const provizio::contained_polygon_instance &message)
-    {
-        geometry_msgs::msg::PolygonInstance result;
-        result.polygon = to_ros2_polygon(message.polygon);
-        result.id = message.id;
-        return result;
-    }
-
     geometry_msgs::msg::PolygonInstanceStamped to_ros2_polygon_instance_stamped(
         const provizio::contained_polygon_instance_stamped &message)
     {
@@ -288,12 +302,29 @@ namespace provizio
     }
 
     provizio::contained_set_radar_range to_contained_set_radar_range(
-        const provizio_radar_api_ros2::srv::SetRadarRange::Request &request)
+        const provizio_radar_api_ros2::srv::SetRadarRange::Request &request, const std::string &frame_id)
     {
         provizio::contained_set_radar_range result;
         result.header = to_contained_header(request.header);
+        // Scope the outgoing request to the frame_id the caller resolved rather than the one the client
+        // sent. When the node is configured with a frame_id it warns that it's using its own and looks the
+        // current range up by it, so sending the client's would contradict both. When the node has no
+        // frame_id the resolved one is the client's, unchanged - including when that is empty, which stays
+        // a legitimate way to address radars by serial_number alone.
+        result.header.frame_id = frame_id;
         result.serial_number = request.serial_number;
         result.target_range = request.target_range;
         return result;
     }
-} // namespace provizio
+
+    provizio_radar_api_ros2::srv::SetRadarRange::Response to_ros2_set_radar_range_response(
+        provizio::contained_set_radar_range_response message)
+    {
+        provizio_radar_api_ros2::srv::SetRadarRange::Response result;
+        result.actual_range = message.current_range;
+        result.success = message.success;
+        result.error_message = std::move(message.error_message);
+        result.supported_ranges = std::move(message.supported_ranges);
+        return result;
+    }
+}  // namespace provizio

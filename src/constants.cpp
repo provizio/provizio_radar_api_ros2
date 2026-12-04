@@ -16,23 +16,26 @@
 
 namespace provizio
 {
-    namespace detail
+    // NOLINTBEGIN(llvm-prefer-static-over-anonymous-namespace): it contradicts misc-use-anonymous-namespace,
+    // which flags the static alternative, so no internal helper can satisfy both
+    namespace
     {
-        bool is_host_big_endian()
+        bool detect_host_big_endian()
         {
             constexpr std::uint32_t test_value = 0x01020304;
             constexpr std::uint8_t test_byte = 0x01;
 
             static_assert(sizeof(test_value) == 4 * sizeof(test_byte), "test_value has unexpected size");
 
-            union {
+            const union {
                 std::uint32_t as_int;
-                std::uint8_t as_bytes[4]; // NOLINT: Has to be that way for the check to work correctly
+                std::uint8_t as_bytes[4];  // NOLINT: Has to be that way for the check to work correctly
             } testint{test_value};
 
-            return testint.as_bytes[0] == test_byte; // NOLINT: Has to be that way for the check to work correctly
+            return testint.as_bytes[0] == test_byte;  // NOLINT: Has to be that way for the check to work correctly
         }
-    } // namespace detail
+    }  // namespace
+    // NOLINTEND(llvm-prefer-static-over-anonymous-namespace)
 
     // NOLINTBEGIN: These global constants don't throw on construction
     const std::string default_frame_id{};
@@ -58,6 +61,6 @@ namespace provizio
     const std::string frame_id_param = "frame_id";
     const std::string snr_threshold_param = "snr_threshold";
     const rclcpp::QoS default_ros2_qos{10};
-    const bool is_host_big_endian = detail::is_host_big_endian();
+    const bool is_host_big_endian = detect_host_big_endian();
     // NOLINTEND
-} // namespace provizio
+}  // namespace provizio

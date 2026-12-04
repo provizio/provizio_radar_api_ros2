@@ -15,11 +15,12 @@
 #ifndef PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_DDS
 #define PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_DDS
 
+#include <atomic>
 #include <chrono>
-#include <condition_variable>
+#include <exception>
 #include <functional>
 #include <mutex>
-#include <unordered_map>
+#include <string>
 
 #include <nav_msgs/msg/odometry.hpp>
 #include <provizio_radar_api_ros2/msg/radar_info.hpp>
@@ -38,13 +39,13 @@
 #include "provizio_radar_api_ros2/parameters.h"
 #include "provizio_radar_api_ros2/provizio_dds_contained_types_ros2_conversion.h"
 #include "provizio_radar_api_ros2/provizio_dds_container.h"
+#include "provizio_radar_api_ros2/radar_range.h"
 
 namespace provizio
 {
-    template <typename node_t>
-    class radar_api_ros2_wrapper_dds
+    template <typename node_t> class radar_api_ros2_wrapper_dds
     {
-    public:
+      public:
         radar_api_ros2_wrapper_dds(node_t &node, rclcpp::Executor & /*unused*/) : node(node)
         {
             // Declare all of the Node parameters
@@ -89,7 +90,7 @@ namespace provizio
         bool activate();
         bool deactivate();
 
-    private:
+      private:
         // Functions
         static void on_radar_point_cloud(void *context, contained_pointcloud2 message);
         static void on_radar_point_cloud_sr(void *context, contained_pointcloud2 message);
@@ -104,6 +105,7 @@ namespace provizio
         void on_set_radar_range_request(
             const std::shared_ptr<provizio_radar_api_ros2::srv::SetRadarRange::Request> request,
             std::shared_ptr<provizio_radar_api_ros2::srv::SetRadarRange::Response> response);
+        void replace_set_radar_range_client(const std::shared_ptr<void> &unanswered_client);
         bool filter_by_frame_id(const std::string &message_frame_id);
 
         // Variables
@@ -127,7 +129,7 @@ namespace provizio
             ros2_camera_freespace_instance_publisher;
 #endif
         std::shared_ptr<rclcpp::Publisher<provizio_radar_api_ros2::msg::RadarInfo>> ros2_radar_info_publisher;
-        std::shared_ptr<void> dds_set_radar_range_publisher;
+        std::shared_ptr<void> dds_set_radar_range_client;
 
         std::shared_ptr<void> dds_radar_pc_subscriber;
         std::shared_ptr<void> dds_radar_pc_sr_subscriber;
@@ -141,16 +143,30 @@ namespace provizio
         std::shared_ptr<void> dds_radar_info_subscriber;
 
         std::shared_ptr<rclcpp::Service<provizio_radar_api_ros2::srv::SetRadarRange>> ros2_set_radar_range_service;
-        bool stop_ros2_set_radar_range_service{false};
+        // Set on deactivate() so an in-flight set_radar_range request stops waiting rather than blocking
+        // up to max_time_to_set_radar_range.
+        //
+        // No current path actually reaches an in-flight request, because the service callback runs in the
+        // node's default (mutually exclusive) callback group: an explicit deactivate transition is
+        // serialised behind the very callback it would interrupt, and the shutdown path is too, since
+        // MultiThreadedExecutor::spin() joins its worker threads before returning to main(). The flag is
+        // kept because it is free, correct, and the half of the mechanism that isn't the callback group -
+        // once a group whose lifetime is decoupled from this wrapper lands (see the revert of the
+        // dedicated group, which segfaulted on humble when destroyed from on_cleanup), this starts
+        // working with no further change here.
+        std::atomic<bool> stop_set_radar_range{false};
 
-        std::condition_variable current_radar_ranges_cv;
+        // Guards dds_set_radar_range_client against a concurrent reset() in deactivate(). Copying a
+        // shared_ptr is not atomic with respect to a concurrent reset of the same object, so the copy in
+        // on_set_radar_range_request must be made under this lock rather than bare.
+        std::mutex dds_set_radar_range_client_mutex;
+
         std::mutex current_radar_ranges_mutex;
-        std::unordered_map<std::string, std::int8_t> current_radar_ranges_by_frame_id;
-        std::unordered_map<std::string, std::int8_t> current_radar_ranges_by_serial_number;
+        radar_range_cache<std::string> current_radar_ranges_by_frame_id;
+        radar_range_cache<std::string> current_radar_ranges_by_serial_number;
     };
 
-    template <typename node_t>
-    bool radar_api_ros2_wrapper_dds<node_t>::activate()
+    template <typename node_t> bool radar_api_ros2_wrapper_dds<node_t>::activate()
     {
         if (dds_domain_participant != nullptr)
         {
@@ -162,6 +178,14 @@ namespace provizio
         snr_threshold = static_cast<float>(node.get_parameter(snr_threshold_param).as_double());
         RCLCPP_DEBUG(node.get_logger(), "Running with frame_id %s, snr_threshold=%f",
                      (frame_id.empty() ? "unrestricted" : frame_id.c_str()), snr_threshold);
+
+        // Ranges from before a deactivation can't vouch for a quick-set now: radars may have changed range
+        // since, unseen. See radar_range_cache.
+        {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            current_radar_ranges_by_frame_id.clear();
+            current_radar_ranges_by_serial_number.clear();
+        }
 
         // dds_domain_participant
         dds_domain_participant =
@@ -293,9 +317,12 @@ namespace provizio
 
         if (node.get_parameter(serve_set_radar_range_param).as_bool())
         {
-            dds_set_radar_range_publisher =
-                make_dds_publisher_set_radar_range(dds_domain_participant, set_radar_range_dds_topic_name);
-            stop_ros2_set_radar_range_service = false;
+            {
+                std::lock_guard<std::mutex> lock{dds_set_radar_range_client_mutex};
+                dds_set_radar_range_client =
+                    make_dds_service_client_set_radar_range(dds_domain_participant, set_radar_range_dds_service_name);
+            }
+            stop_set_radar_range = false;
             ros2_set_radar_range_service = node.template create_service<provizio_radar_api_ros2::srv::SetRadarRange>(
                 node.get_parameter(set_radar_range_ros2_service_name_param).as_string(),
                 std::bind(&radar_api_ros2_wrapper_dds::on_set_radar_range_request, this, std::placeholders::_1,
@@ -305,8 +332,7 @@ namespace provizio
         return true;
     }
 
-    template <typename node_t>
-    bool radar_api_ros2_wrapper_dds<node_t>::deactivate()
+    template <typename node_t> bool radar_api_ros2_wrapper_dds<node_t>::deactivate()
     {
         if (dds_domain_participant == nullptr)
         {
@@ -314,12 +340,8 @@ namespace provizio
             return false;
         }
 
-        // Destroy the services
-        {
-            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
-            stop_ros2_set_radar_range_service = true;
-        }
-        current_radar_ranges_cv.notify_all(); // To stop waiting for radar range setting, if waiting
+        // Destroy the services. Signal any in-flight set_radar_range request to stop waiting first.
+        stop_set_radar_range = true;
         ros2_set_radar_range_service.reset();
 
         // Destroy the subscribers first so none of them tries to publish with destroyed publishers
@@ -331,6 +353,7 @@ namespace provizio
         dds_radar_odometry_subscriber.reset();
         dds_camera_subscriber.reset();
         dds_radar_freespace_subscriber.reset();
+        dds_camera_freespace_subscriber.reset();
         dds_radar_info_subscriber.reset();
 
         // Destroy the publishers
@@ -348,7 +371,10 @@ namespace provizio
         ros2_camera_freespace_instance_publisher.reset();
 #endif
         ros2_radar_info_publisher.reset();
-        dds_set_radar_range_publisher.reset();
+        {
+            std::lock_guard<std::mutex> lock{dds_set_radar_range_client_mutex};
+            dds_set_radar_range_client.reset();
+        }
 
         // dds_domain_participant
         dds_domain_participant.reset();
@@ -366,7 +392,7 @@ namespace provizio
         }
 
         auto publisher =
-            self.ros2_radar_pc_publisher; // To make sure it can't be destroyed by another thread during this call
+            self.ros2_radar_pc_publisher;  // To make sure it can't be destroyed by another thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message), self.snr_threshold));
@@ -382,8 +408,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_radar_pc_sr_publisher; // To make sure it can't be destroyed by another thread
-                                                          // during this call
+        auto publisher = self.ros2_radar_pc_sr_publisher;  // To make sure it can't be destroyed by another thread
+                                                           // during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message), self.snr_threshold));
@@ -399,8 +425,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_entities_radar_publisher; // To make sure it can't be destroyed by another
-                                                             // thread during this call
+        auto publisher = self.ros2_entities_radar_publisher;  // To make sure it can't be destroyed by another
+                                                              // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message)));
@@ -416,8 +442,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_entities_camera_publisher; // To make sure it can't be destroyed by another
-                                                              // thread during this call
+        auto publisher = self.ros2_entities_camera_publisher;  // To make sure it can't be destroyed by another
+                                                               // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message)));
@@ -433,8 +459,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_entities_fusion_publisher; // To make sure it can't be destroyed by another
-                                                              // thread during this call
+        auto publisher = self.ros2_entities_fusion_publisher;  // To make sure it can't be destroyed by another
+                                                               // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_pointcloud2(std::move(message)));
@@ -445,13 +471,15 @@ namespace provizio
     void radar_api_ros2_wrapper_dds<node_t>::on_radar_odometry(void *context, contained_odometry message)
     {
         auto &self = *static_cast<radar_api_ros2_wrapper_dds<node_t> *>(context);
-        if (!self.filter_by_frame_id(message.header.frame_id))
+        // Odometry names the radar it describes in child_frame_id. Its header.frame_id names the frame the
+        // pose is in, "odom" as REP 105 calls it, which is the same for every radar.
+        if (!self.filter_by_frame_id(message.child_frame_id))
         {
             return;
         }
 
-        auto publisher = self.ros2_radar_odometry_publisher; // To make sure it can't be destroyed by another
-                                                             // thread during this call
+        auto publisher = self.ros2_radar_odometry_publisher;  // To make sure it can't be destroyed by another
+                                                              // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_odometry(std::move(message)));
@@ -467,8 +495,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_camera_publisher; // To make sure it can't be destroyed by another thread
-                                                     // during this call
+        auto publisher = self.ros2_camera_publisher;  // To make sure it can't be destroyed by another thread
+                                                      // during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_image(std::move(message)));
@@ -485,8 +513,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_radar_freespace_publisher; // To make sure it can't be destroyed by another
-                                                              // thread during this call
+        auto publisher = self.ros2_radar_freespace_publisher;  // To make sure it can't be destroyed by another
+                                                               // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_polygon_stamped(message));
@@ -494,7 +522,7 @@ namespace provizio
 
 #if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
         auto instance_publisher = static_cast<radar_api_ros2_wrapper_dds<node_t> *>(context)
-                                      ->ros2_radar_freespace_instance_publisher; // Same logic as above
+                                      ->ros2_radar_freespace_instance_publisher;  // Same logic as above
         if (instance_publisher != nullptr)
         {
             instance_publisher->publish(to_ros2_polygon_instance_stamped(message));
@@ -512,8 +540,8 @@ namespace provizio
             return;
         }
 
-        auto publisher = self.ros2_camera_freespace_publisher; // To make sure it can't be destroyed by another
-                                                               // thread during this call
+        auto publisher = self.ros2_camera_freespace_publisher;  // To make sure it can't be destroyed by another
+                                                                // thread during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_polygon_stamped(message));
@@ -521,7 +549,7 @@ namespace provizio
 
 #if PROVIZIO_POLYGON_INSTANCE_AVAILABLE
         auto instance_publisher = static_cast<radar_api_ros2_wrapper_dds<node_t> *>(context)
-                                      ->ros2_camera_freespace_instance_publisher; // Same logic as above
+                                      ->ros2_camera_freespace_instance_publisher;  // Same logic as above
         if (instance_publisher != nullptr)
         {
             instance_publisher->publish(to_ros2_polygon_instance_stamped(message));
@@ -540,16 +568,15 @@ namespace provizio
 
         {
             std::lock_guard<std::mutex> lock{self.current_radar_ranges_mutex};
-            self.current_radar_ranges_by_frame_id[message.header.frame_id] = message.current_range;
+            self.current_radar_ranges_by_frame_id.observe(message.header.frame_id, message.current_range);
             if (!message.serial_number.empty())
             {
-                self.current_radar_ranges_by_serial_number[message.serial_number] = message.current_range;
+                self.current_radar_ranges_by_serial_number.observe(message.serial_number, message.current_range);
             }
         }
-        self.current_radar_ranges_cv.notify_all();
 
-        auto publisher = self.ros2_radar_info_publisher; // To make sure it can't be destroyed by another thread
-                                                         // during this call
+        auto publisher = self.ros2_radar_info_publisher;  // To make sure it can't be destroyed by another thread
+                                                          // during this call
         if (publisher != nullptr)
         {
             publisher->publish(to_ros2_radar_info(std::move(message)));
@@ -561,62 +588,193 @@ namespace provizio
         const std::shared_ptr<provizio_radar_api_ros2::srv::SetRadarRange::Request> request,
         std::shared_ptr<provizio_radar_api_ros2::srv::SetRadarRange::Response> response)
     {
-        std::unique_lock<std::mutex> lock{current_radar_ranges_mutex};
+        const auto get_current_radar_range = [this](const std::string &frame_id, const std::string &serial_number) {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
 
-        auto get_current_radar_range = [this](const std::string &frame_id, const std::string &serial_number)
-        {
-            if (!serial_number.empty())
-            {
-                auto it = current_radar_ranges_by_serial_number.find(serial_number);
-                if (it != current_radar_ranges_by_serial_number.end())
-                {
-                    // The range for this specific radar by serial_number is known
-                    return it->second;
-                }
-            }
-
-            auto it = current_radar_ranges_by_frame_id.find(frame_id);
-            if (it == current_radar_ranges_by_frame_id.end())
-            {
-                return provizio_radar_api_ros2::msg::RadarInfo::UNKNOWN_RANGE;
-            }
-
-            return it->second;
+            // A serial_number names the radar outright, so only that radar's own reports speak for it. The
+            // range last reported under frame_id may be another radar's, so it's no fallback: an unseen
+            // serial_number's range is unknown.
+            return !serial_number.empty() ? current_radar_ranges_by_serial_number.get(serial_number)
+                                          : current_radar_ranges_by_frame_id.get(frame_id);
         };
 
         if (!this->frame_id.empty() && !request->header.frame_id.empty() && request->header.frame_id != this->frame_id)
         {
             RCLCPP_WARN(node.get_logger(),
                         "The node's frame_id %s doesn't match the request's (%s)! Assuming the node's one correct",
-                        frame_id.c_str(), request->header.frame_id.c_str());
+                        this->frame_id.c_str(), request->header.frame_id.c_str());
         }
         const auto &frame_id = !this->frame_id.empty() ? this->frame_id : request->header.frame_id;
         const auto &serial_number = request->serial_number;
 
-        if (get_current_radar_range(frame_id, serial_number) == request->target_range)
+        // Validate before the quick-set below: UNKNOWN_RANGE is what the cache returns until the first
+        // radar_info arrives, so an unvalidated target_range of UNKNOWN_RANGE would match it and report
+        // success for a request the radar never saw. Anything else outside the range constants has no
+        // meaning to the radar either, so it is refused here rather than sent.
+        if (!is_settable_radar_range(request->target_range))
         {
-            // Already set
-            response->actual_range = request->target_range;
+            response->success = false;
+            response->actual_range = get_current_radar_range(frame_id, serial_number);
+            response->error_message = unsettable_radar_range_error_message(request->target_range);
+            RCLCPP_WARN(node.get_logger(), "Refusing a set_radar_range request: %s", response->error_message.c_str());
             return;
         }
 
-        if (dds_publish_set_radar_range(dds_set_radar_range_publisher, to_contained_set_radar_range(*request)))
+        // Quick-set: if the radar already reports the requested range (via radar_info), skip the round-trip.
+        // Only on a report radar_range_cache vouches for as current, not merely the last one received: right
+        // after a previous request the cache can still hold the range from before it.
+        const auto target_range_is_current = [&]() {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            // As in get_current_radar_range: a serial_number is answered from that radar's reports only
+            return !serial_number.empty()
+                       ? current_radar_ranges_by_serial_number.is_current(serial_number, request->target_range)
+                       : current_radar_ranges_by_frame_id.is_current(frame_id, request->target_range);
+        };
+        if (target_range_is_current())
         {
-            current_radar_ranges_cv.wait_for(lock, max_time_to_set_radar_range, [&]()
-                                             { return stop_ros2_set_radar_range_service ||
-                                                      get_current_radar_range(frame_id, serial_number) == request->target_range; });
+            response->actual_range = request->target_range;
+            response->success = true;
+            return;
+        }
+
+        // Issue a request/response call to the radar's set_radar_range service and wait for its response.
+        // Take a copy of the client under the lock: deactivate() may reset the member from another thread,
+        // and copying a shared_ptr concurrently with a reset of the same object is a data race. The local
+        // copy then keeps the client alive for the duration of the call.
+        std::shared_ptr<void> client;
+        {
+            std::lock_guard<std::mutex> lock{dds_set_radar_range_client_mutex};
+            client = dds_set_radar_range_client;
+        }
+        if (client == nullptr)
+        {
+            // Deactivated between the service callback starting and this point
+            response->success = false;
+            response->actual_range = get_current_radar_range(frame_id, serial_number);
+            response->error_message = "The node is not active";
+            return;
+        }
+
+        provizio::contained_set_radar_range_response contained_response;
+        // Defaulted to error, not to a value-initialised ok: every path below assigns it, and if a
+        // future edit introduces one that doesn't, failing closed beats reporting a response that
+        // was never received.
+        auto status = provizio::contained_set_radar_range_status::error;
+        try
+        {
+            status = dds_request_set_radar_range(
+                client, to_contained_set_radar_range(*request, frame_id),
+                static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(max_time_to_set_radar_range).count()),
+                &stop_set_radar_range, contained_response);
+        }
+        catch (const std::exception &exception)
+        {
+            // Resolving the contained symbol throws when the loaded library doesn't export it - the
+            // version-skew case the dlmopen bridge exists to contain. Everything on the far side of the
+            // boundary is already exception-proofed; this is the near side, and it is the first such call
+            // on a callback path rather than inside activate(). rclcpp doesn't catch exceptions thrown by
+            // a service callback, so letting one escape here would std::terminate the node.
+            RCLCPP_ERROR(node.get_logger(), "Failed to issue a set_radar_range request: %s", exception.what());
+            response->success = false;
+            response->actual_range = get_current_radar_range(frame_id, serial_number);
+            response->error_message = std::string{"Failed to issue the request: "} + exception.what();
+            return;
+        }
+
+        if (status != provizio::contained_set_radar_range_status::ok)
+        {
+            replace_set_radar_range_client(client);
+        }
+
+        // Whatever the outcome, the request may have reached radars - a timed-out one may still be acted on
+        // later - so radar_info received before now no longer vouches for the quick-set. See
+        // radar_range_cache.
+        {
+            std::lock_guard<std::mutex> lock{current_radar_ranges_mutex};
+            current_radar_ranges_by_frame_id.invalidate();
+            current_radar_ranges_by_serial_number.invalidate();
+        }
+
+        if (status == provizio::contained_set_radar_range_status::ok)
+        {
+            *response = to_ros2_set_radar_range_response(std::move(contained_response));
+            if (response->success && response->actual_range != request->target_range)
+            {
+                // The srv contract is that success means the radar reached target_range. A radar that
+                // claims success while reporting another range hasn't done what was asked; the UDP API
+                // reports that as a failure too, so the two agree.
+                response->success = false;
+                response->error_message = "The radar reported success, but with a range other than the requested one";
+            }
+            if (!response->success && response->error_message.empty())
+            {
+                // The radar reported a failure without a reason; keep the srv contract's error_message populated
+                response->error_message = "The radar could not set the requested range";
+            }
         }
         else
         {
-            RCLCPP_ERROR(node.get_logger(), "Failed to publish set_radar_range message!");
+            // No response from the radar: report the last known range, and say which of the three reasons
+            // it was - a timeout, a deactivation part-way through, or a local failure to issue the request.
+            response->success = false;
+            response->actual_range = get_current_radar_range(frame_id, serial_number);
+            switch (status)
+            {
+            case provizio::contained_set_radar_range_status::timed_out:
+                response->error_message = "Timed out waiting for the radar to respond to the set range request";
+                break;
+
+            case provizio::contained_set_radar_range_status::interrupted:
+                response->error_message =
+                    "Interrupted waiting for the radar to respond to the set range request (the node is "
+                    "being deactivated)";
+                break;
+
+            default:
+                response->error_message = "Failed to issue the set range request";
+                break;
+            }
         }
 
-        response->actual_range = get_current_radar_range(frame_id, serial_number);
-        if (response->actual_range != request->target_range)
+        if (!response->success)
         {
             RCLCPP_WARN(node.get_logger(), "Failed to change the radar range of %s to %d. The radar range stays %d.",
-                        request->header.frame_id.c_str(), static_cast<int>(request->target_range),
+                        frame_id.c_str(), static_cast<int>(request->target_range),
                         static_cast<int>(response->actual_range));
+        }
+    }
+
+    // A request that got no response may still be waiting inside the client to be sent. provizio_dds holds back
+    // a request issued before the client has matched a radar's service, and sends it once one matches - which
+    // can be hours after the request was answered "Timed out", changing the range of a radar nobody is waiting
+    // on any more. Destroying the client fails the requests it still holds rather than sending them, so the
+    // client a request went unanswered on is swapped for a new one. If that client had sent the request after
+    // all, the swap costs only its readiness: the next request waits for the new one to match.
+    //
+    // The old client is destroyed once the last request holding a copy of it returns.
+    template <typename node_t>
+    void radar_api_ros2_wrapper_dds<node_t>::replace_set_radar_range_client(
+        const std::shared_ptr<void> &unanswered_client)
+    {
+        std::lock_guard<std::mutex> lock{dds_set_radar_range_client_mutex};
+        if (dds_set_radar_range_client != unanswered_client)
+        {
+            // deactivate() has reset it (dds_domain_participant may then be gone too), or a concurrent request
+            // has replaced it already
+            return;
+        }
+
+        try
+        {
+            dds_set_radar_range_client =
+                make_dds_service_client_set_radar_range(dds_domain_participant, set_radar_range_dds_service_name);
+        }
+        catch (const std::exception &exception)
+        {
+            // Keeping the old client is no worse than before the swap was attempted, and a service callback
+            // mustn't throw: rclcpp doesn't catch it, so the node would std::terminate
+            RCLCPP_ERROR(node.get_logger(), "Failed to replace the set_radar_range client: %s", exception.what());
         }
     }
 
@@ -625,6 +783,6 @@ namespace provizio
     {
         return this->frame_id.empty() || this->frame_id == message_frame_id;
     }
-} // namespace provizio
+}  // namespace provizio
 
-#endif // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_DDS
+#endif  // PROVIZIO_RADAR_API_ROS2_RADAR_API_ROS2_WRAPPER_DDS
