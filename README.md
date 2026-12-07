@@ -1,6 +1,6 @@
 # provizio_radar_api_ros2
 
-ROS 2 Driver for Provizio radars. Provides access to the full runtime APIs. Both [DDS-based](https://github.com/provizio/provizio_dds) and [UDP-based](https://github.com/provizio/provizio_radar_api_core) Provizio Radar APIs are supported.
+ROS 2 Driver for Provizio radars. Provides access to the runtime APIs (the DDS API in full, the UDP API as a subset). Both [DDS-based](https://github.com/provizio/provizio_dds) and [UDP-based](https://github.com/provizio/provizio_radar_api_core) Provizio Radar APIs are supported.
 It provides both regular and [managed (lifecycle)](https://design.ros2.org/articles/node_lifecycle.html) ROS 2 nodes.
 
 ## APIs Notes
@@ -218,6 +218,7 @@ Contains polygon "id" and can be used for unoccupied and other type of regions.
 - `max_radars` (int). Default: `6`. The maximum number of Provizio radars in the local network that can be handled by the node. The UDP API implementation needs all the required memory to be allocated in advance. Every radar's context takes over 3Mb of memory, so limiting the number of maximum radars in the setup significantly reduces memory consumption.
 - `point_clouds_udp_port` (int, 0..65535). Default: `7769`. The port the node listens on for radar point clouds and radar entities over the Provizio UDP protocol (the protocol shares one port for both). `0` means the API's own default for this port (`7769`).
 - `set_range_udp_port` (int, 0..65535). Default: `7770`. The port number used to set current radar range over Provizio UDP protocol. `0` means the API's own default for this port (`7770`).
+- `set_range_ip_address` (string, IPv4 dotted decimal). Default: `""`. The IP address used to send set range requests to. Empty means the API's own default (broadcast, `255.255.255.255`). A value that is not an IPv4 address makes the set range request fail.
 
 #### DDS API
 
